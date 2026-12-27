@@ -1,9 +1,12 @@
 extends CanvasLayer
-## Simultaneous multi-touch controller, compact HUD, live circular minimap,
-## district badge, and aerial MAP overview with landmark fast-travel pills.
+## Simultaneous multi-touch HUD for both on-foot exploration and vehicle driving.
+## Features: left joystick, right look drag, Run/Jump, BIG contextual Enter/Exit buttons,
+## dedicated multi-touch steering + Gas/Brake pedals, live speedometer, circular minimap, and MAP overview.
 
 signal map_mode_changed(is_map_open: bool)
 signal landmark_selected(pos: Vector3, yaw_deg: float)
+signal enter_vehicle_requested(vehicle: Node3D)
+signal exit_vehicle_requested()
 
 @export var joystick_radius: float = 68.0
 @export var joystick_deadzone: float = 0.14
@@ -15,6 +18,19 @@ signal landmark_selected(pos: Vector3, yaw_deg: float)
 @onready var btn_run_visual: Panel = $Root/BtnRunVisual
 @onready var btn_run_label: Label = $Root/BtnRunVisual/Label
 @onready var btn_jump_visual: Panel = $Root/BtnJumpVisual
+
+# Driving touch controls (shown only when inside a car or bike)
+@onready var drive_controls: Control = $Root/DriveControls
+@onready var btn_steer_left: Panel = $Root/DriveControls/BtnSteerLeft
+@onready var btn_steer_right: Panel = $Root/DriveControls/BtnSteerRight
+@onready var btn_brake: Panel = $Root/DriveControls/BtnBrake
+@onready var btn_gas: Panel = $Root/DriveControls/BtnGas
+@onready var speed_label: Label = $Root/TopLeftBar/VBox/SpeedLabel
+
+# BIG contextual Enter / Exit buttons
+@onready var btn_enter_vehicle: Button = $Root/BtnEnterVehicle
+@onready var btn_exit_vehicle: Button = $Root/BtnExitVehicle
+
 @onready var fps_label: Label = $Root/TopLeftBar/VBox/FpsLabel
 @onready var info_label: Label = $Root/TopLeftBar/VBox/InfoLabel
 @onready var btn_shadows: Button = $Root/TopLeftBar/VBox/ToggleRow/BtnShadows
@@ -30,14 +46,21 @@ signal landmark_selected(pos: Vector3, yaw_deg: float)
 var _player: Node = null
 var _camera_rig: Node3D = null
 var _sun_light: DirectionalLight3D = null
+var _active_vehicle: Node3D = null
+var _nearby_vehicle: Node3D = null
 
 var _move_finger_id: int = -1
 var _look_finger_id: int = -1
 var _run_finger_id: int = -1
 var _jump_finger_id: int = -1
+var _steer_l_id: int = -1
+var _steer_r_id: int = -1
+var _gas_id: int = -1
+var _brake_id: int = -1
 
 var _mouse_move_active: bool = false
 var _mouse_look_active: bool = false
+var _mouse_drive_action: String = ""
 
 var _joystick_center: Vector2 = Vector2.ZERO
 var _move_vec: Vector2 = Vector2.ZERO
@@ -70,9 +93,16 @@ func _ready() -> void:
 	btn_shadows.pressed.connect(_on_toggle_shadows)
 	btn_cap.pressed.connect(_on_toggle_cap)
 	btn_map.pressed.connect(_on_toggle_map)
+	btn_enter_vehicle.pressed.connect(func() -> void:
+		if _nearby_vehicle != null:
+			enter_vehicle_requested.emit(_nearby_vehicle)
+	)
+	btn_exit_vehicle.pressed.connect(func() -> void:
+		exit_vehicle_requested.emit()
+	)
 	_build_landmark_buttons()
 	_update_fps_buttons()
-	_apply_map_ui()
+	_apply_mode_ui()
 	call_deferred("_refresh_joystick_home")
 
 
@@ -99,16 +129,29 @@ func bind_targets(player_node: Node, sun_node: DirectionalLight3D) -> void:
 	_update_fps_buttons()
 
 
+func set_nearby_vehicle(veh: Node3D) -> void:
+	_nearby_vehicle = veh
+	if _active_vehicle == null and not _map_open and veh != null:
+		var vkind: String = str(veh.get("vehicle_kind"))
+		btn_enter_vehicle.text = "ENTER CAR" if vkind == "car" else "RIDE BIKE"
+		btn_enter_vehicle.visible = true
+	else:
+		btn_enter_vehicle.visible = false
+
+
+func set_active_vehicle(veh: Node3D) -> void:
+	_active_vehicle = veh
+	_clear_all_touch_states()
+	if veh != null:
+		var vkind: String = str(veh.get("vehicle_kind"))
+		btn_exit_vehicle.text = "EXIT CAR" if vkind == "car" else "EXIT BIKE"
+	_apply_mode_ui()
+
+
 func set_map_open(open: bool) -> void:
 	_map_open = open
-	_move_finger_id = -1
-	_look_finger_id = -1
-	_run_finger_id = -1
-	_jump_finger_id = -1
-	_mouse_move_active = false
-	_mouse_look_active = false
-	_reset_joystick()
-	_apply_map_ui()
+	_clear_all_touch_states()
+	_apply_mode_ui()
 	map_mode_changed.emit(_map_open)
 
 
@@ -119,22 +162,36 @@ func is_map_open() -> bool:
 func get_debug_state() -> Dictionary:
 	return {
 		"move_vec": _move_vec,
-		"move_finger": _move_finger_id,
-		"look_finger": _look_finger_id,
 		"run_toggled": _run_toggled,
-		"jump_finger": _jump_finger_id,
-		"credit_text": credit_label.text,
-		"district": district_label.text,
 		"map_open": _map_open,
-		"cap_30": _cap_30,
+		"driving": _active_vehicle != null,
+		"enter_visible": btn_enter_vehicle.visible,
+		"enter_text": btn_enter_vehicle.text,
+		"exit_visible": btn_exit_vehicle.visible,
+		"exit_text": btn_exit_vehicle.text,
+		"district": district_label.text,
+		"credit_text": credit_label.text,
 	}
 
 
-func _apply_map_ui() -> void:
-	joystick_base.visible = not _map_open
-	btn_run_visual.visible = not _map_open
-	btn_jump_visual.visible = not _map_open
-	look_hint.visible = not _map_open
+func _clear_all_touch_states() -> void:
+	_move_finger_id = -1; _look_finger_id = -1; _run_finger_id = -1; _jump_finger_id = -1
+	_steer_l_id = -1; _steer_r_id = -1; _gas_id = -1; _brake_id = -1
+	_mouse_move_active = false; _mouse_look_active = false; _mouse_drive_action = ""
+	_reset_joystick()
+	_push_drive_inputs()
+
+
+func _apply_mode_ui() -> void:
+	var driving: bool = _active_vehicle != null
+	joystick_base.visible = not _map_open and not driving
+	btn_run_visual.visible = not _map_open and not driving
+	btn_jump_visual.visible = not _map_open and not driving
+	look_hint.visible = not _map_open and not driving
+	drive_controls.visible = not _map_open and driving
+	btn_exit_vehicle.visible = not _map_open and driving
+	btn_enter_vehicle.visible = not _map_open and not driving and _nearby_vehicle != null
+	speed_label.visible = not _map_open and driving
 	landmark_bar.visible = _map_open
 	btn_map.text = "PLAY" if _map_open else "MAP"
 
@@ -147,21 +204,46 @@ func _process(delta: float) -> void:
 		fps_label.text = "MARUDHAM  |  FPS: %d / %s" % [fps, cap_txt]
 		_fps_accum = 0.0
 
-	if _player != null:
+	if _active_vehicle != null:
+		var vpos: Vector3 = _active_vehicle.global_position
+		var vyaw: float = _active_vehicle.rotation.y
+		minimap.call("update_player", vpos, vyaw)
+		district_label.text = MarudhamMapData.get_district_name(vpos)
+		var kmh: int = int(_active_vehicle.call("get_speed_kmh"))
+		var kind_lbl: String = "CAR" if str(_active_vehicle.get("vehicle_kind")) == "car" else "BIKE"
+		speed_label.text = "%d km/h · %s" % [kmh, kind_lbl]
+	elif _player != null:
 		var ppos: Vector3 = (_player as Node3D).global_position
 		var yaw: float = _camera_rig.rotation.y if _camera_rig != null else 0.0
 		minimap.call("update_player", ppos, yaw)
 		district_label.text = MarudhamMapData.get_district_name(ppos)
 
-	if _run_finger_id == -1 and Input.is_action_pressed("sprint") and not _run_toggled:
-		btn_run_visual.add_theme_stylebox_override("panel", _style_run_on)
-	elif not _run_toggled:
-		btn_run_visual.add_theme_stylebox_override("panel", _style_run_off)
+	if _active_vehicle == null:
+		if _run_finger_id == -1 and Input.is_action_pressed("sprint") and not _run_toggled:
+			btn_run_visual.add_theme_stylebox_override("panel", _style_run_on)
+		elif not _run_toggled:
+			btn_run_visual.add_theme_stylebox_override("panel", _style_run_off)
 
 
 func _refresh_joystick_home() -> void:
 	_joystick_center = joystick_base.get_global_rect().get_center()
 	_place_knob(Vector2.ZERO)
+
+
+func _push_drive_inputs() -> void:
+	if _active_vehicle == null:
+		return
+	var gas_on: bool = _gas_id != -1 or _mouse_drive_action == "gas"
+	var brk_on: bool = _brake_id != -1 or _mouse_drive_action == "brake"
+	var sl_on: bool = _steer_l_id != -1 or _mouse_drive_action == "left"
+	var sr_on: bool = _steer_r_id != -1 or _mouse_drive_action == "right"
+	var throttle: float = (1.0 if gas_on else 0.0) - (1.0 if brk_on else 0.0)
+	var steer: float = (1.0 if sr_on else 0.0) - (1.0 if sl_on else 0.0)
+	_active_vehicle.call("set_touch_controls", throttle, steer)
+	btn_gas.modulate = Color(1.15, 1.15, 1.15, 1.0) if gas_on else Color(1, 1, 1, 0.88)
+	btn_brake.modulate = Color(1.15, 1.15, 1.15, 1.0) if brk_on else Color(1, 1, 1, 0.88)
+	btn_steer_left.modulate = Color(1.15, 1.15, 1.15, 1.0) if sl_on else Color(1, 1, 1, 0.88)
+	btn_steer_right.modulate = Color(1.15, 1.15, 1.15, 1.0) if sr_on else Color(1, 1, 1, 0.88)
 
 
 func _input(event: InputEvent) -> void:
@@ -191,6 +273,19 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 	if ev.pressed:
 		if _hit_control(btn_shadows, pos, 4.0) or _hit_control(btn_cap, pos, 4.0) or _hit_control(btn_map, pos, 6.0):
 			return
+		if _hit_control(btn_enter_vehicle, pos, 8.0) or _hit_control(btn_exit_vehicle, pos, 8.0):
+			return
+		if _active_vehicle != null:
+			if _gas_id == -1 and _hit_control(btn_gas, pos, 16.0):
+				_gas_id = ev.index; _push_drive_inputs(); return
+			if _brake_id == -1 and _hit_control(btn_brake, pos, 16.0):
+				_brake_id = ev.index; _push_drive_inputs(); return
+			if _steer_l_id == -1 and _hit_control(btn_steer_left, pos, 16.0):
+				_steer_l_id = ev.index; _push_drive_inputs(); return
+			if _steer_r_id == -1 and _hit_control(btn_steer_right, pos, 16.0):
+				_steer_r_id = ev.index; _push_drive_inputs(); return
+			return
+		# On-foot simultaneous multitouch
 		if _jump_finger_id == -1 and _hit_control(btn_jump_visual, pos, 18.0):
 			_jump_finger_id = ev.index
 			btn_jump_visual.add_theme_stylebox_override("panel", _style_jump_on)
@@ -212,12 +307,18 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 			look_hint.modulate.a = 0.2
 			return
 	else:
-		if ev.index == _move_finger_id:
-			_move_finger_id = -1
-			_reset_joystick()
+		if ev.index == _gas_id:
+			_gas_id = -1; _push_drive_inputs()
+		elif ev.index == _brake_id:
+			_brake_id = -1; _push_drive_inputs()
+		elif ev.index == _steer_l_id:
+			_steer_l_id = -1; _push_drive_inputs()
+		elif ev.index == _steer_r_id:
+			_steer_r_id = -1; _push_drive_inputs()
+		elif ev.index == _move_finger_id:
+			_move_finger_id = -1; _reset_joystick()
 		elif ev.index == _look_finger_id:
-			_look_finger_id = -1
-			look_hint.modulate.a = 0.55
+			_look_finger_id = -1; look_hint.modulate.a = 0.55
 		elif ev.index == _run_finger_id:
 			_run_finger_id = -1
 		elif ev.index == _jump_finger_id:
@@ -226,6 +327,8 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 
 
 func _handle_screen_drag(ev: InputEventScreenDrag) -> void:
+	if _active_vehicle != null:
+		return
 	if ev.index == _move_finger_id:
 		_update_joystick(_to_canvas(ev.position))
 	elif ev.index == _look_finger_id and _camera_rig != null:
@@ -238,6 +341,14 @@ func _handle_desktop_mouse_button(ev: InputEventMouseButton) -> void:
 	var pos: Vector2 = _to_canvas(ev.position)
 	if ev.pressed:
 		if _hit_control(btn_shadows, pos, 2.0) or _hit_control(btn_cap, pos, 2.0) or _hit_control(btn_map, pos, 4.0):
+			return
+		if _hit_control(btn_enter_vehicle, pos, 4.0) or _hit_control(btn_exit_vehicle, pos, 4.0):
+			return
+		if _active_vehicle != null:
+			if _hit_control(btn_gas, pos, 6.0): _mouse_drive_action = "gas"; _push_drive_inputs(); return
+			if _hit_control(btn_brake, pos, 6.0): _mouse_drive_action = "brake"; _push_drive_inputs(); return
+			if _hit_control(btn_steer_left, pos, 6.0): _mouse_drive_action = "left"; _push_drive_inputs(); return
+			if _hit_control(btn_steer_right, pos, 6.0): _mouse_drive_action = "right"; _push_drive_inputs(); return
 			return
 		if _hit_control(btn_jump_visual, pos, 6.0):
 			btn_jump_visual.add_theme_stylebox_override("panel", _style_jump_on)
@@ -254,6 +365,9 @@ func _handle_desktop_mouse_button(ev: InputEventMouseButton) -> void:
 			return
 		_mouse_look_active = true
 	else:
+		if _mouse_drive_action != "":
+			_mouse_drive_action = ""
+			_push_drive_inputs()
 		if _mouse_move_active:
 			_mouse_move_active = false
 			_reset_joystick()
@@ -262,6 +376,8 @@ func _handle_desktop_mouse_button(ev: InputEventMouseButton) -> void:
 
 
 func _handle_desktop_mouse_motion(ev: InputEventMouseMotion) -> void:
+	if _active_vehicle != null:
+		return
 	if _mouse_move_active:
 		_update_joystick(_to_canvas(ev.position))
 	elif _mouse_look_active and _camera_rig != null:

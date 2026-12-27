@@ -4,12 +4,12 @@
 [ext_resource type="Script" path="res://scripts/ui/minimap.gd" id="2_map"]
 
 [sub_resource type="StyleBoxFlat" id="Style_HudPanel"]
-bg_color = Color(0.07, 0.1, 0.13, 0.68)
+bg_color = Color(0.07, 0.1, 0.13, 0.7)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.84, 0.88, 0.9, 0.25)
+border_color = Color(0.84, 0.88, 0.9, 0.28)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
@@ -55,6 +55,66 @@ corner_radius_top_right = 50
 corner_radius_bottom_right = 50
 corner_radius_bottom_left = 50
 
+[sub_resource type="StyleBoxFlat" id="Style_DriveSteer"]
+bg_color = Color(0.1, 0.16, 0.22, 0.72)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.88, 0.92, 0.96, 0.8)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[sub_resource type="StyleBoxFlat" id="Style_DriveGas"]
+bg_color = Color(0.12, 0.56, 0.28, 0.82)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.82, 0.98, 0.86, 0.9)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[sub_resource type="StyleBoxFlat" id="Style_DriveBrake"]
+bg_color = Color(0.72, 0.2, 0.16, 0.82)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.84, 0.8, 0.9)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[sub_resource type="StyleBoxFlat" id="Style_EnterBtn"]
+bg_color = Color(0.92, 0.56, 0.12, 0.94)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.95, 0.78, 0.98)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+
+[sub_resource type="StyleBoxFlat" id="Style_ExitBtn"]
+bg_color = Color(0.78, 0.22, 0.18, 0.92)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.88, 0.84, 0.96)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+
 [node name="TouchControls" type="CanvasLayer"]
 layer = 10
 script = ExtResource("1_touch")
@@ -73,7 +133,7 @@ layout_mode = 0
 offset_left = 18.0
 offset_top = 16.0
 offset_right = 330.0
-offset_bottom = 112.0
+offset_bottom = 132.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("Style_HudPanel")
 
@@ -87,6 +147,13 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.94, 0.78, 1)
 theme_override_font_sizes/font_size = 18
 text = "MARUDHAM  |  FPS: -- / 30"
+
+[node name="SpeedLabel" type="Label" parent="Root/TopLeftBar/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.96, 0.72, 1)
+theme_override_font_sizes/font_size = 16
+text = "0 km/h · CAR"
 
 [node name="InfoLabel" type="Label" parent="Root/TopLeftBar/VBox"]
 layout_mode = 2
@@ -249,6 +316,170 @@ theme_override_font_sizes/font_size = 16
 text = "JUMP"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="DriveControls" type="Control" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BtnSteerLeft" type="Panel" parent="Root/DriveControls"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 34.0
+offset_top = -156.0
+offset_right = 148.0
+offset_bottom = -50.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_DriveSteer")
+
+[node name="Label" type="Label" parent="Root/DriveControls/BtnSteerLeft"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 38
+text = "◀"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BtnSteerRight" type="Panel" parent="Root/DriveControls"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 166.0
+offset_top = -156.0
+offset_right = 280.0
+offset_bottom = -50.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_DriveSteer")
+
+[node name="Label" type="Label" parent="Root/DriveControls/BtnSteerRight"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 38
+text = "▶"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BtnBrake" type="Panel" parent="Root/DriveControls"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -282.0
+offset_top = -156.0
+offset_right = -164.0
+offset_bottom = -50.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_DriveBrake")
+
+[node name="Label" type="Label" parent="Root/DriveControls/BtnBrake"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 18
+text = "BRAKE\n/ REV"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BtnGas" type="Panel" parent="Root/DriveControls"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -148.0
+offset_top = -182.0
+offset_right = -28.0
+offset_bottom = -50.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_DriveGas")
+
+[node name="Label" type="Label" parent="Root/DriveControls/BtnGas"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 22
+text = "GAS"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BtnEnterVehicle" type="Button" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -114.0
+offset_top = -124.0
+offset_right = 114.0
+offset_bottom = -54.0
+grow_horizontal = 2
+grow_vertical = 0
+focus_mode = 0
+theme_override_colors/font_color = Color(0.08, 0.08, 0.08, 1)
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("Style_EnterBtn")
+theme_override_styles/hover = SubResource("Style_EnterBtn")
+theme_override_styles/pressed = SubResource("Style_EnterBtn")
+text = "ENTER CAR"
+
+[node name="BtnExitVehicle" type="Button" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -108.0
+offset_top = -122.0
+offset_right = 108.0
+offset_bottom = -56.0
+grow_horizontal = 2
+grow_vertical = 0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("Style_ExitBtn")
+theme_override_styles/hover = SubResource("Style_ExitBtn")
+theme_override_styles/pressed = SubResource("Style_ExitBtn")
+text = "EXIT CAR"
 
 [node name="LandmarkBar" type="PanelContainer" parent="Root"]
 visible = false

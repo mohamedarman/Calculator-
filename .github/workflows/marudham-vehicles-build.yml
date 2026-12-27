@@ -1,0 +1,139 @@
+name: Marudham Vehicles & Traffic APK
+
+on:
+  push:
+    branches: [feat/marudham-vehicles-traffic]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_RELEASE_TAG: "4.8-stable"
+  GODOT_TEMPLATE_DIR: "4.8.stable"
+  ANDROID_BUILD_TOOLS_VERSION: "36.1.0"
+  PROJECT_DIR: "OpenWorldAutoSimulator"
+  APK_NAME: "oas_marudham_vehicles.apk"
+
+jobs:
+  build-marudham-vehicles:
+    name: Build Marudham Vehicles & Traffic ARM64 Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Godot 4.8 editor and Android export templates
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot-cache
+          key: godot-${{ env.GODOT_RELEASE_TAG }}-linux-android-v1
+
+      - name: Install Godot 4.8 and Android export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          CACHE_DIR="${{ runner.temp }}/godot-cache"
+          mkdir -p "$CACHE_DIR" "$HOME/.local/bin" "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+
+          if [ ! -f "$CACHE_DIR/godot4" ]; then
+            curl -fSL -o "$CACHE_DIR/godot.zip" \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_linux.x86_64.zip"
+            unzip -o "$CACHE_DIR/godot.zip" -d "$CACHE_DIR"
+            mv "$CACHE_DIR/Godot_v${GODOT_RELEASE_TAG}_linux.x86_64" "$CACHE_DIR/godot4"
+            chmod +x "$CACHE_DIR/godot4"
+            rm -f "$CACHE_DIR/godot.zip"
+          fi
+
+          if [ ! -f "$CACHE_DIR/templates/android_debug.apk" ]; then
+            curl -fSL -o "$CACHE_DIR/templates.tpz" \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_export_templates.tpz"
+            mkdir -p "$CACHE_DIR/templates"
+            unzip -o -j "$CACHE_DIR/templates.tpz" 'templates/android*' 'templates/version.txt' -d "$CACHE_DIR/templates"
+            rm -f "$CACHE_DIR/templates.tpz"
+          fi
+
+          cp "$CACHE_DIR/godot4" "$HOME/.local/bin/godot4"
+          cp "$CACHE_DIR/templates/"* "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Ensure Android SDK Build-Tools ${{ env.ANDROID_BUILD_TOOLS_VERSION }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          echo "SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -d "$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS_VERSION}" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "build-tools;${ANDROID_BUILD_TOOLS_VERSION}" "platform-tools"
+          fi
+
+      - name: Generate debug keystore for CI signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/share/godot/keystores"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.local/share/godot/keystores/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Initialize Godot project and configure Android settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot4 --headless --path "$PROJECT_DIR" --import --quit-after 2
+          python3 - << 'PY'
+          import os, pathlib, re
+          cfg_path = pathlib.Path.home() / ".config" / "godot" / "editor_settings-4.8.tres"
+          text = cfg_path.read_text(encoding="utf-8")
+          settings = {
+              "export/android/android_sdk_path": os.environ["SDK_ROOT"],
+              "export/android/java_sdk_path": os.environ["JAVA_HOME"],
+              "export/android/debug_keystore": str(pathlib.Path.home() / ".local" / "share/godot/keystores/debug.keystore"),
+              "export/android/debug_keystore_pass": "android",
+          }
+          for key, value in settings.items():
+              line = f'{key} = "{value}"'
+              pattern = re.compile(rf'^{re.escape(key)}\s*=.*$', re.MULTILINE)
+              text = pattern.sub(line, text) if pattern.search(text) else text.rstrip() + "\n" + line + "\n"
+          cfg_path.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Run automated road connectivity check
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot4 --headless --path "$PROJECT_DIR" --script res://scripts/world/road_connectivity_check.gd
+
+      - name: Export Marudham Vehicles & Traffic APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p builds
+          godot4 --headless --path "$PROJECT_DIR" --export-debug "Android" "$PWD/builds/$APK_NAME"
+          BT="$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS_VERSION}"
+          "$BT/apksigner" verify --verbose "builds/$APK_NAME" | head -n 6
+          "$BT/aapt2" dump badging "builds/$APK_NAME" | grep -E '^(package:|application-label:|native-code:|targetSdkVersion:)'
+
+      - name: Upload Marudham Vehicles & Traffic APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oas-marudham-vehicles-apk
+          path: builds/${{ env.APK_NAME }}
+          if-no-files-found: error
+          retention-days: 30
