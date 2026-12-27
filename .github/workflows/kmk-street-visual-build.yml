@@ -1,8 +1,8 @@
-name: Kattumannarkoil 500x500m Test APK
+name: KMK 100m Street Visual APK
 
 on:
   push:
-    branches: [feat/kattumannarkoil-test]
+    branches: [feat/kmk-street-visual]
   workflow_dispatch:
 
 permissions:
@@ -13,11 +13,11 @@ env:
   GODOT_TEMPLATE_DIR: "4.8.stable"
   ANDROID_BUILD_TOOLS_VERSION: "36.1.0"
   PROJECT_DIR: "OpenWorldAutoSimulator"
-  APK_NAME: "oas_kattumannarkoil.apk"
+  APK_NAME: "oas_kmk_street_visual.apk"
 
 jobs:
-  build-kmk:
-    name: Build Kattumannarkoil ARM64 Debug APK
+  build-kmk-visual:
+    name: Build KMK 100m Street Visual ARM64 Debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -124,12 +124,11 @@ jobs:
           BT="$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS_VERSION}"
           "$BT/apksigner" verify --verbose "builds/$APK_NAME" | head -n 6
           "$BT/aapt2" dump badging "builds/$APK_NAME" | grep -E '^(package:|application-label:|native-code:|targetSdkVersion:)'
-          unzip -l "builds/$APK_NAME" | grep -i 'kattumannarkoil_osm'
 
-      - name: Upload Kattumannarkoil APK artifact
+      - name: Upload KMK 100m Street Visual APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: oas-kattumannarkoil-apk
+          name: oas-kmk-street-visual-apk
           path: builds/${{ env.APK_NAME }}
           if-no-files-found: error
           retention-days: 30

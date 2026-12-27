@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="OpenWorldAutoSimulator"
-run/main_scene="res://scenes/core/kattumannarkoil_preview.tscn"
+run/main_scene="res://scenes/core/kmk_street_preview.tscn"
 run/max_fps=30
 config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://icon.svg"

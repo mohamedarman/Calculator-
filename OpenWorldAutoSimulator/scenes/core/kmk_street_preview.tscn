@@ -1,0 +1,89 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/core/kmk_street_preview.gd" id="1_prev"]
+[ext_resource type="PackedScene" path="res://scenes/world/kmk_street_visual.tscn" id="2_st"]
+
+[node name="KMKStreetPreview" type="Node3D"]
+script = ExtResource("1_prev")
+
+[node name="KMKStreetVisual" parent="." instance=ExtResource("2_st")]
+
+[node name="PreviewCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.99, 0.14, 0, -0.14, 0.99, 1.8, 2.8, 42)
+current = true
+fov = 62.0
+far = 360.0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="MarginContainer" type="MarginContainer" parent="HUD"]
+offset_left = 18.0
+offset_top = 12.0
+offset_right = 680.0
+offset_bottom = 112.0
+mouse_filter = 2
+
+[node name="InfoLabel" type="Label" parent="HUD/MarginContainer"]
+layout_mode = 2
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.92)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 19
+text = "KMK 100m Street Visual"
+
+[node name="CreditLabel" type="Label" parent="HUD"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -38.0
+offset_right = 860.0
+offset_bottom = -12.0
+grow_vertical = 0
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.92)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 15
+text = "Textures/models: original procedural (CC0-compat, <=1K)"
+
+[node name="Buttons" type="VBoxContainer" parent="HUD"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -224.0
+offset_top = -244.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = 8
+
+[node name="ModeButton" type="Button" parent="HUD/Buttons"]
+custom_minimum_size = Vector2(208, 48)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 18
+text = "AFTER: Upgraded"
+
+[node name="CapButton" type="Button" parent="HUD/Buttons"]
+custom_minimum_size = Vector2(208, 46)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 18
+text = "Cap: 30 FPS"
+
+[node name="ShadowButton" type="Button" parent="HUD/Buttons"]
+custom_minimum_size = Vector2(208, 46)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 18
+text = "Shadows: ON"
+
+[node name="ViewButton" type="Button" parent="HUD/Buttons"]
+custom_minimum_size = Vector2(208, 52)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 19
+text = "View: Street"

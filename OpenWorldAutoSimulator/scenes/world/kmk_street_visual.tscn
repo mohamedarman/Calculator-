@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/kmk_street_visual.gd" id="1_kmkv"]
+
+[node name="KMKStreetVisual" type="Node3D"]
+script = ExtResource("1_kmkv")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, 0.371285, -0.524529, 0, 0.816138, 0.577858, 0.642788, -0.442664, 0.625198, 0, 60, 0)
+light_color = Color(1, 0.94, 0.84, 1)
+light_energy = 0.92
+shadow_enabled = true
+directional_shadow_mode = 0
+directional_shadow_max_distance = 140.0
+
+[node name="AfterRoot" type="Node3D" parent="."]
+
+[node name="BeforeRoot" type="Node3D" parent="."]
+visible = false
