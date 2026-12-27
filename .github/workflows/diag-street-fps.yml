@@ -1,0 +1,216 @@
+name: Step 2 Diagnostic APKs (Street FPS)
+
+on:
+  push:
+    branches: [diag/step2-street-fps]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_RELEASE_TAG: "4.8-stable"
+  GODOT_TEMPLATE_DIR: "4.8.stable"
+  ANDROID_BUILD_TOOLS_VERSION: "36.1.0"
+  PROJECT_DIR: "OpenWorldAutoSimulator"
+
+jobs:
+  build-diag:
+    name: Build ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: a
+            label: "Diag A (Shadows OFF, Mobile)"
+            apk_name: "oas_diag_a_noshadows.apk"
+            artifact_name: "oas-diag-a-noshadows-apk"
+            package_name: "com.oas.diag.noshadows"
+            app_name: "OAS Diag A NoShadow"
+            version_name: "0.2.0-diag-a"
+            disable_shadows: "true"
+            use_compat: "false"
+            hud_title: "DIAG A: Shadows OFF"
+          - id: b
+            label: "Diag B (Compatibility, Shadows ON)"
+            apk_name: "oas_diag_b_compat.apk"
+            artifact_name: "oas-diag-b-compat-apk"
+            package_name: "com.oas.diag.compat"
+            app_name: "OAS Diag B Compat"
+            version_name: "0.2.0-diag-b"
+            disable_shadows: "false"
+            use_compat: "true"
+            hud_title: "DIAG B: Compatibility"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Godot 4.8 editor and Android export templates
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot-cache
+          key: godot-${{ env.GODOT_RELEASE_TAG }}-linux-android-v1
+
+      - name: Install Godot 4.8 and Android export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          CACHE_DIR="${{ runner.temp }}/godot-cache"
+          mkdir -p "$CACHE_DIR" "$HOME/.local/bin" "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+
+          if [ ! -f "$CACHE_DIR/godot4" ]; then
+            curl -fSL -o "$CACHE_DIR/godot.zip" \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_linux.x86_64.zip"
+            unzip -o "$CACHE_DIR/godot.zip" -d "$CACHE_DIR"
+            mv "$CACHE_DIR/Godot_v${GODOT_RELEASE_TAG}_linux.x86_64" "$CACHE_DIR/godot4"
+            chmod +x "$CACHE_DIR/godot4"
+            rm -f "$CACHE_DIR/godot.zip"
+          fi
+
+          if [ ! -f "$CACHE_DIR/templates/android_debug.apk" ]; then
+            curl -fSL -o "$CACHE_DIR/templates.tpz" \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_export_templates.tpz"
+            mkdir -p "$CACHE_DIR/templates"
+            unzip -o -j "$CACHE_DIR/templates.tpz" 'templates/android*' 'templates/version.txt' -d "$CACHE_DIR/templates"
+            rm -f "$CACHE_DIR/templates.tpz"
+          fi
+
+          cp "$CACHE_DIR/godot4" "$HOME/.local/bin/godot4"
+          cp "$CACHE_DIR/templates/"* "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Ensure Android SDK Build-Tools ${{ env.ANDROID_BUILD_TOOLS_VERSION }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          echo "SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -d "$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS_VERSION}" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "build-tools;${ANDROID_BUILD_TOOLS_VERSION}" "platform-tools"
+          fi
+
+      - name: Apply single diagnostic change
+        shell: bash
+        env:
+          DISABLE_SHADOWS: ${{ matrix.disable_shadows }}
+          USE_COMPAT: ${{ matrix.use_compat }}
+          PKG_NAME: ${{ matrix.package_name }}
+          APP_NAME: ${{ matrix.app_name }}
+          VER_NAME: ${{ matrix.version_name }}
+          HUD_TITLE: ${{ matrix.hud_title }}
+        run: |
+          python3 - << 'PY'
+          import os, pathlib
+
+          proj = pathlib.Path(os.environ["PROJECT_DIR"])
+
+          if os.environ["DISABLE_SHADOWS"] == "true":
+              ta = proj / "scenes/world/test_area.tscn"
+              s = ta.read_text(encoding="utf-8")
+              assert "shadow_enabled = true" in s
+              ta.write_text(s.replace("shadow_enabled = true", "shadow_enabled = false", 1), encoding="utf-8")
+
+          if os.environ["USE_COMPAT"] == "true":
+              pg = proj / "project.godot"
+              s = pg.read_text(encoding="utf-8")
+              s = s.replace('config/features=PackedStringArray("4.8", "Mobile")', 'config/features=PackedStringArray("4.8", "GL Compatibility")')
+              s = s.replace('renderer/rendering_method="mobile"', 'renderer/rendering_method="gl_compatibility"')
+              s = s.replace('renderer/rendering_method.mobile="mobile"', 'renderer/rendering_method.mobile="gl_compatibility"')
+              pg.write_text(s, encoding="utf-8")
+
+          ep = proj / "export_presets.cfg"
+          e = ep.read_text(encoding="utf-8")
+          e = e.replace('package/unique_name="com.oas.prototype"', f'package/unique_name="{os.environ["PKG_NAME"]}"')
+          e = e.replace('package/name="OAS Prototype"', f'package/name="{os.environ["APP_NAME"]}"')
+          e = e.replace('version/code=2', 'version/code=1')
+          e = e.replace('version/name="0.2.0"', f'version/name="{os.environ["VER_NAME"]}"')
+          ep.write_text(e, encoding="utf-8")
+
+          title = os.environ["HUD_TITLE"]
+          wp = proj / "scripts/core/world_preview.gd"
+          w = wp.read_text(encoding="utf-8")
+          w = w.replace(
+              'var _renderer_name: String = ""',
+              'var _renderer_name: String = ""\nvar _driver_name: String = ""\nvar _gpu_name: String = ""\nvar _shadows_on: bool = true'
+          )
+          w = w.replace(
+              '_renderer_name = RenderingServer.get_current_rendering_method()',
+              '_renderer_name = RenderingServer.get_current_rendering_method()\n\t_driver_name = RenderingServer.get_current_rendering_driver_name()\n\t_gpu_name = RenderingServer.get_video_adapter_name()\n\tvar sun: DirectionalLight3D = $TestArea/SunLight as DirectionalLight3D\n\t_shadows_on = sun.shadow_enabled'
+          )
+          w = w.replace(
+              'info_label.text = "OAS Step 2 - Test Area\\nFPS: %d  |  Renderer: %s" % [\n\t\tEngine.get_frames_per_second(),\n\t\t_renderer_name,\n\t]',
+              f'info_label.text = "{title}\\nFPS: %d | %s (%s)\\nShadows: %s | GPU: %s" % [\n\t\tEngine.get_frames_per_second(),\n\t\t_renderer_name,\n\t\t_driver_name,\n\t\t"ON" if _shadows_on else "OFF",\n\t\t_gpu_name,\n\t]'
+          )
+          wp.write_text(w, encoding="utf-8")
+          PY
+          git diff OpenWorldAutoSimulator/scenes/world/test_area.tscn OpenWorldAutoSimulator/project.godot
+
+      - name: Generate debug keystore for CI signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/share/godot/keystores"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.local/share/godot/keystores/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Initialize Godot project and configure Android settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot4 --headless --path "$PROJECT_DIR" --import --quit-after 2
+          python3 - << 'PY'
+          import os, pathlib, re
+          cfg_path = pathlib.Path.home() / ".config" / "godot" / "editor_settings-4.8.tres"
+          text = cfg_path.read_text(encoding="utf-8")
+          settings = {
+              "export/android/android_sdk_path": os.environ["SDK_ROOT"],
+              "export/android/java_sdk_path": os.environ["JAVA_HOME"],
+              "export/android/debug_keystore": str(pathlib.Path.home() / ".local/share/godot/keystores/debug.keystore"),
+              "export/android/debug_keystore_pass": "android",
+          }
+          for key, value in settings.items():
+              line = f'{key} = "{value}"'
+              pattern = re.compile(rf'^{re.escape(key)}\s*=.*$', re.MULTILINE)
+              text = pattern.sub(line, text) if pattern.search(text) else text.rstrip() + "\n" + line + "\n"
+          cfg_path.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Export and verify APK
+        shell: bash
+        env:
+          APK_NAME: ${{ matrix.apk_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p builds
+          godot4 --headless --path "$PROJECT_DIR" --quit-after 10
+          godot4 --headless --path "$PROJECT_DIR" --export-debug "Android" "$PWD/builds/$APK_NAME"
+          BT="$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS_VERSION}"
+          "$BT/apksigner" verify --verbose "builds/$APK_NAME" | head -n 6
+          "$BT/aapt2" dump badging "builds/$APK_NAME" | grep -E '^(package:|application-label:|native-code:|targetSdkVersion:)'
+          "$BT/aapt2" dump xmltree "builds/$APK_NAME" --file AndroidManifest.xml | grep -E 'screenOrientation|rendering\.method' -A 1
+
+      - name: Upload diagnostic APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: builds/${{ matrix.apk_name }}
+          if-no-files-found: error
+          retention-days: 30
