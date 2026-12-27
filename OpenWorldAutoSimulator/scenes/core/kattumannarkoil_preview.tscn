@@ -1,0 +1,75 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/core/kmk_preview.gd" id="1_prev"]
+[ext_resource type="PackedScene" path="res://scenes/world/kattumannarkoil_test.tscn" id="2_kmk"]
+
+[node name="KattumannarkoilPreview" type="Node3D"]
+script = ExtResource("1_prev")
+
+[node name="KattumannarkoilTest" parent="." instance=ExtResource("2_kmk")]
+
+[node name="PreviewCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.96, 0.28, 0, -0.28, 0.96, 52, 10, -14)
+current = true
+fov = 65.0
+far = 900.0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="MarginContainer" type="MarginContainer" parent="HUD"]
+offset_left = 18.0
+offset_top = 12.0
+offset_right = 680.0
+offset_bottom = 126.0
+mouse_filter = 2
+
+[node name="InfoLabel" type="Label" parent="HUD/MarginContainer"]
+layout_mode = 2
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.9)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 19
+text = "Kattumannarkoil 500x500m (OSM)"
+
+[node name="CreditLabel" type="Label" parent="HUD"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -40.0
+offset_right = 760.0
+offset_bottom = -12.0
+grow_vertical = 0
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.9)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 16
+text = "Map data © OpenStreetMap contributors (ODbL 1.0)"
+
+[node name="Buttons" type="VBoxContainer" parent="HUD"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -240.0
+offset_top = -148.0
+offset_right = -20.0
+offset_bottom = -20.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = 12
+
+[node name="ShadowButton" type="Button" parent="HUD/Buttons"]
+custom_minimum_size = Vector2(220, 56)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "Shadows: ON"
+
+[node name="ViewButton" type="Button" parent="HUD/Buttons"]
+custom_minimum_size = Vector2(220, 60)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 22
+text = "View: Gopuram"
