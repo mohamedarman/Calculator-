@@ -82,17 +82,17 @@ static func get_roads() -> Array[Dictionary]:
 		])},
 		# Main E-W Temple/Bus Stand crossroad (passes cleanly south of Bus Stand & north of Pond 1)
 		{"width": 8.6, "is_main": true, "pts": PackedVector2Array([Vector2(-440.0, 56.0), Vector2(440.0, 56.0)])},
-		# Temple lane connecting main road straight into Gopuram
-		{"width": 7.6, "is_main": false, "pts": PackedVector2Array([Vector2(-6.0, -14.0), Vector2(-48.0, -14.0)])},
-		# Central cross E-W road (north end of hero street)
-		{"width": 7.0, "is_main": false, "pts": PackedVector2Array([Vector2(-258.0, -58.0), Vector2(246.0, -58.0)])},
-		# Mid-north & north-central residential grid E-W roads
-		{"width": 6.4, "is_main": false, "pts": PackedVector2Array([Vector2(-254.0, -118.0), Vector2(244.0, -118.0)])},
-		{"width": 6.4, "is_main": false, "pts": PackedVector2Array([Vector2(-232.0, -188.0), Vector2(236.0, -188.0)])},
-		# Lower east E-W street (south of Pond 1)
-		{"width": 6.6, "is_main": false, "pts": PackedVector2Array([Vector2(0.0, 134.0), Vector2(232.0, 134.0)])},
-		# South perimeter E-W road
-		{"width": 6.4, "is_main": false, "pts": PackedVector2Array([Vector2(-22.0, 240.0), Vector2(192.0, 240.0)])},
+		# Temple lane connecting main road centerline (x=0) straight into Gopuram gateway (x=-48)
+		{"width": 7.6, "is_main": false, "pts": PackedVector2Array([Vector2(0.0, -14.0), Vector2(-48.0, -14.0)])},
+		# Central cross E-W road (north end of hero street) — connected cleanly between outer avenues
+		{"width": 7.0, "is_main": false, "pts": PackedVector2Array([Vector2(-204.0, -58.0), Vector2(218.0, -58.0)])},
+		# Mid-north & north-central residential grid E-W roads — connected cleanly between outer avenues
+		{"width": 6.4, "is_main": false, "pts": PackedVector2Array([Vector2(-204.0, -118.0), Vector2(218.0, -118.0)])},
+		{"width": 6.4, "is_main": false, "pts": PackedVector2Array([Vector2(-204.0, -188.0), Vector2(218.0, -188.0)])},
+		# Lower east E-W street (south of Pond 1) — connected between x=0 and x=218
+		{"width": 6.6, "is_main": false, "pts": PackedVector2Array([Vector2(0.0, 134.0), Vector2(218.0, 134.0)])},
+		# South perimeter E-W road — connected cleanly from x=-86 across x=0, 68 to x=142
+		{"width": 6.4, "is_main": false, "pts": PackedVector2Array([Vector2(-86.0, 240.0), Vector2(142.0, 240.0)])},
 		# West N-S district streets (Vellaiyur)
 		{"width": 6.4, "is_main": false, "pts": PackedVector2Array([Vector2(-128.0, -286.0), Vector2(-128.0, 56.0)])},
 		{"width": 6.4, "is_main": false, "pts": PackedVector2Array([Vector2(-204.0, -278.0), Vector2(-204.0, 56.0)])},
@@ -107,11 +107,11 @@ static func get_roads() -> Array[Dictionary]:
 		{"width": 6.8, "is_main": false, "pts": PackedVector2Array([
 			Vector2(-232.0, 208.0), Vector2(-122.0, 248.0), Vector2(0.0, 258.0),
 		])},
-		# Inner link west of Pond 2 back to main road south
-		{"width": 5.8, "is_main": false, "pts": PackedVector2Array([Vector2(-86.0, 56.0), Vector2(-86.0, 246.0)])},
-		# NE curved loop around Pond 3
+		# Inner link west of Pond 2 back to SW south loop (exact junction at z=251)
+		{"width": 5.8, "is_main": false, "pts": PackedVector2Array([Vector2(-86.0, 56.0), Vector2(-86.0, 251.0)])},
+		# NE curved loop routed cleanly OUTSIDE Pond 3 embankment (rect x=[118..166], z=[-264..-224])
 		{"width": 6.0, "is_main": false, "pts": PackedVector2Array([
-			Vector2(142.0, -214.0), Vector2(184.0, -238.0), Vector2(212.0, -278.0),
+			Vector2(142.0, -214.0), Vector2(174.0, -214.0), Vector2(188.0, -238.0), Vector2(212.0, -278.0),
 		])},
 	]
 

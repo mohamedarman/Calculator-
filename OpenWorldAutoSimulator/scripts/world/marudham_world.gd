@@ -313,7 +313,9 @@ func _build_whole_town() -> void:
 
 	# 3. Single batched mesh for the entire town road network (+ hero sidewalks)
 	_build_all_roads(world_root)
-	_add_box(world_root, Vector3(2.8, 0.10, 108.0), Vector3(-6.4, 0.05, -2.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
+	# Hero sidewalks (west split cleanly at Temple Lane z=[-18..-10] so entrance is completely flush & drivable)
+	_add_box(world_root, Vector3(2.8, 0.10, 38.0), Vector3(-6.4, 0.05, -37.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
+	_add_box(world_root, Vector3(2.8, 0.10, 62.0), Vector3(-6.4, 0.05, 21.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
 	_add_box(world_root, Vector3(2.8, 0.10, 108.0), Vector3(6.4, 0.05, -2.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
 
 	# 4. All 3 ponds / tanks matching the uploaded map layout (all with water-edge barriers!)
@@ -922,7 +924,7 @@ func _build_street_vehicles(parent: Node3D) -> void:
 
 	var auto: Node3D = Node3D.new()
 	auto.name = "AutoRickshaw"
-	auto.position = Vector3(3.6, 0.04, -22.5)
+	auto.position = Vector3(9.5, 0.14, -10.0)
 	auto.rotation_degrees.y = 180.0
 	parent.add_child(auto)
 	_add_box(auto, Vector3(1.3, 1.0, 2.4), Vector3(0.0, 0.7, 0.0), _flat_mat(Color(0.12, 0.12, 0.13, 1.0), 0.7), Vector3.ZERO, true, 0.0, true)
