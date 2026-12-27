@@ -7,3 +7,5 @@ android/
 *.keystore
 *.jks
 *.translation
+__pycache__/
+*.pyc

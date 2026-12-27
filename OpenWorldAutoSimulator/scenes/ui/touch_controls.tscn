@@ -1,0 +1,254 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/touch_controls.gd" id="1_touch"]
+
+[sub_resource type="StyleBoxFlat" id="Style_HudPanel"]
+bg_color = Color(0.07, 0.1, 0.13, 0.68)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.84, 0.88, 0.9, 0.25)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="Style_JoyBase"]
+bg_color = Color(0.08, 0.12, 0.16, 0.42)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.92, 0.94, 0.96, 0.58)
+corner_radius_top_left = 84
+corner_radius_top_right = 84
+corner_radius_bottom_right = 84
+corner_radius_bottom_left = 84
+
+[sub_resource type="StyleBoxFlat" id="Style_JoyKnob"]
+bg_color = Color(0.9, 0.94, 0.96, 0.78)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.14, 0.48, 0.56, 0.9)
+corner_radius_top_left = 34
+corner_radius_top_right = 34
+corner_radius_bottom_right = 34
+corner_radius_bottom_left = 34
+
+[sub_resource type="StyleBoxFlat" id="Style_BtnAction"]
+bg_color = Color(0.1, 0.14, 0.18, 0.62)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.84, 0.9, 0.94, 0.72)
+corner_radius_top_left = 50
+corner_radius_top_right = 50
+corner_radius_bottom_right = 50
+corner_radius_bottom_left = 50
+
+[node name="TouchControls" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_touch")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopLeftBar" type="PanelContainer" parent="Root"]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 16.0
+offset_right = 330.0
+offset_bottom = 112.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_HudPanel")
+
+[node name="VBox" type="VBoxContainer" parent="Root/TopLeftBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="FpsLabel" type="Label" parent="Root/TopLeftBar/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.94, 0.78, 1)
+theme_override_font_sizes/font_size = 18
+text = "MARUDHAM  |  FPS: -- / 30"
+
+[node name="InfoLabel" type="Label" parent="Root/TopLeftBar/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.84, 0.88, 1)
+theme_override_font_sizes/font_size = 12
+text = "Mobile · GPU"
+
+[node name="ToggleRow" type="HBoxContainer" parent="Root/TopLeftBar/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnShadows" type="Button" parent="Root/TopLeftBar/VBox/ToggleRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 13
+text = "Shadows: ON"
+
+[node name="BtnCap" type="Button" parent="Root/TopLeftBar/VBox/ToggleRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 13
+text = "Cap: 30"
+
+[node name="TopRightBadge" type="PanelContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -286.0
+offset_top = 16.0
+offset_right = -18.0
+offset_bottom = 68.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_HudPanel")
+
+[node name="LandmarkLabel" type="Label" parent="Root/TopRightBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.96, 0.94, 1)
+theme_override_font_sizes/font_size = 13
+text = "Bus Stand · West: Temple Arch"
+horizontal_alignment = 2
+
+[node name="JoystickBase" type="Panel" parent="Root"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 42.0
+offset_top = -208.0
+offset_right = 202.0
+offset_bottom = -48.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_JoyBase")
+
+[node name="JoystickKnob" type="Panel" parent="Root/JoystickBase"]
+layout_mode = 0
+offset_left = 46.0
+offset_top = 46.0
+offset_right = 114.0
+offset_bottom = 114.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_JoyKnob")
+
+[node name="LookHint" type="Label" parent="Root"]
+modulate = Color(1, 1, 1, 0.55)
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -250.0
+offset_top = -222.0
+offset_right = -32.0
+offset_bottom = -194.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.96, 0.95, 1)
+theme_override_font_sizes/font_size = 13
+text = "Drag right side to look"
+horizontal_alignment = 2
+
+[node name="BtnRunVisual" type="Panel" parent="Root"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -228.0
+offset_top = -142.0
+offset_right = -140.0
+offset_bottom = -54.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_BtnAction")
+
+[node name="Label" type="Label" parent="Root/BtnRunVisual"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "RUN"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BtnJumpVisual" type="Panel" parent="Root"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -124.0
+offset_top = -178.0
+offset_right = -26.0
+offset_bottom = -80.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_BtnAction")
+
+[node name="Label" type="Label" parent="Root/BtnJumpVisual"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "JUMP"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CreditLabel" type="Label" parent="Root"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -310.0
+offset_top = -30.0
+offset_right = 310.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.95, 0.92, 0.9)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.78)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 12
+text = "Marudham (fictional town) · Layout inspired by OpenStreetMap © contributors (ODbL 1.0)"
+horizontal_alignment = 1

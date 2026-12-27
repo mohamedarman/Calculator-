@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/core/marudham_runner.gd" id="1_run"]
+[ext_resource type="PackedScene" path="res://scenes/world/marudham_world.tscn" id="2_world"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/touch_controls.tscn" id="4_hud"]
+
+[node name="MarudhamPlayable" type="Node3D"]
+script = ExtResource("1_run")
+
+[node name="MarudhamWorld" parent="." instance=ExtResource("2_world")]
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="TouchControls" parent="." instance=ExtResource("4_hud")]
