@@ -1,0 +1,474 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://materials/mat_grass.tres" id="1_grass"]
+[ext_resource type="Material" path="res://materials/mat_road.tres" id="2_road"]
+[ext_resource type="Material" path="res://materials/mat_lane_mark.tres" id="3_lane"]
+[ext_resource type="Material" path="res://materials/mat_sidewalk.tres" id="4_sidewalk"]
+[ext_resource type="Material" path="res://materials/mat_building_a.tres" id="5_bldg_a"]
+[ext_resource type="Material" path="res://materials/mat_building_b.tres" id="6_bldg_b"]
+[ext_resource type="Material" path="res://materials/mat_building_c.tres" id="7_bldg_c"]
+[ext_resource type="Material" path="res://materials/mat_building_d.tres" id="8_bldg_d"]
+[ext_resource type="Material" path="res://materials/mat_boundary.tres" id="9_bound"]
+[ext_resource type="Material" path="res://materials/mat_trunk.tres" id="10_trunk"]
+[ext_resource type="Material" path="res://materials/mat_foliage.tres" id="11_foliage"]
+[ext_resource type="Script" path="res://scripts/world/lane_markings.gd" id="12_marks"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_1"]
+sky_top_color = Color(0.28, 0.52, 0.85, 1)
+sky_horizon_color = Color(0.72, 0.82, 0.92, 1)
+ground_bottom_color = Color(0.22, 0.28, 0.22, 1)
+ground_horizon_color = Color(0.68, 0.76, 0.8, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("SkyMat_1")
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 3
+ambient_light_color = Color(0.75, 0.8, 0.88, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 2
+
+[sub_resource type="BoxShape3D" id="Shape_Ground"]
+size = Vector3(240, 1, 240)
+
+[sub_resource type="BoxMesh" id="Mesh_Ground"]
+material = ExtResource("1_grass")
+size = Vector3(240, 1, 240)
+
+[sub_resource type="BoxMesh" id="Mesh_RoadNS"]
+material = ExtResource("2_road")
+size = Vector3(94, 0.02, 14)
+
+[sub_resource type="BoxMesh" id="Mesh_RoadWE"]
+material = ExtResource("2_road")
+size = Vector3(14, 0.02, 66)
+
+[sub_resource type="BoxShape3D" id="Shape_InnerSidewalk"]
+size = Vector3(66, 0.16, 66)
+
+[sub_resource type="BoxMesh" id="Mesh_InnerSidewalk"]
+material = ExtResource("4_sidewalk")
+size = Vector3(66, 0.16, 66)
+
+[sub_resource type="BoxShape3D" id="Shape_OuterSidewalkNS"]
+size = Vector3(104, 0.16, 5)
+
+[sub_resource type="BoxMesh" id="Mesh_OuterSidewalkNS"]
+material = ExtResource("4_sidewalk")
+size = Vector3(104, 0.16, 5)
+
+[sub_resource type="BoxShape3D" id="Shape_OuterSidewalkWE"]
+size = Vector3(5, 0.16, 94)
+
+[sub_resource type="BoxMesh" id="Mesh_OuterSidewalkWE"]
+material = ExtResource("4_sidewalk")
+size = Vector3(5, 0.16, 94)
+
+[sub_resource type="BoxMesh" id="Mesh_PlazaGrass"]
+material = ExtResource("1_grass")
+size = Vector3(14, 0.02, 14)
+
+[sub_resource type="BoxShape3D" id="Shape_Bldg_14x24x14"]
+size = Vector3(14, 24, 14)
+
+[sub_resource type="BoxMesh" id="Mesh_Bldg_14x24x14"]
+material = ExtResource("5_bldg_a")
+size = Vector3(14, 24, 14)
+
+[sub_resource type="BoxShape3D" id="Shape_Bldg_16x14x12"]
+size = Vector3(16, 14, 12)
+
+[sub_resource type="BoxMesh" id="Mesh_Bldg_16x14x12"]
+material = ExtResource("6_bldg_b")
+size = Vector3(16, 14, 12)
+
+[sub_resource type="BoxShape3D" id="Shape_Bldg_14x18x14"]
+size = Vector3(14, 18, 14)
+
+[sub_resource type="BoxMesh" id="Mesh_Bldg_14x18x14"]
+material = ExtResource("7_bldg_c")
+size = Vector3(14, 18, 14)
+
+[sub_resource type="BoxShape3D" id="Shape_Bldg_18x8x12"]
+size = Vector3(18, 8, 12)
+
+[sub_resource type="BoxMesh" id="Mesh_Bldg_18x8x12"]
+material = ExtResource("8_bldg_d")
+size = Vector3(18, 8, 12)
+
+[sub_resource type="BoxShape3D" id="Shape_Bldg_22x16x18"]
+size = Vector3(22, 16, 18)
+
+[sub_resource type="BoxMesh" id="Mesh_Bldg_22x16x18"]
+material = ExtResource("6_bldg_b")
+size = Vector3(22, 16, 18)
+
+[sub_resource type="BoxShape3D" id="Shape_Bldg_20x22x18"]
+size = Vector3(20, 22, 18)
+
+[sub_resource type="BoxMesh" id="Mesh_Bldg_20x22x18"]
+material = ExtResource("5_bldg_a")
+size = Vector3(20, 22, 18)
+
+[sub_resource type="BoxShape3D" id="Shape_Bldg_24x12x16"]
+size = Vector3(24, 12, 16)
+
+[sub_resource type="BoxMesh" id="Mesh_Bldg_24x12x16"]
+material = ExtResource("8_bldg_d")
+size = Vector3(24, 12, 16)
+
+[sub_resource type="BoxShape3D" id="Shape_Bldg_18x15x18"]
+size = Vector3(18, 15, 18)
+
+[sub_resource type="BoxMesh" id="Mesh_Bldg_18x15x18"]
+material = ExtResource("7_bldg_c")
+size = Vector3(18, 15, 18)
+
+[sub_resource type="BoxShape3D" id="Shape_Bldg_16x18x24"]
+size = Vector3(16, 18, 24)
+
+[sub_resource type="BoxMesh" id="Mesh_Bldg_16x18x24"]
+material = ExtResource("6_bldg_b")
+size = Vector3(16, 18, 24)
+
+[sub_resource type="BoxShape3D" id="Shape_Bldg_16x13x22"]
+size = Vector3(16, 13, 22)
+
+[sub_resource type="BoxMesh" id="Mesh_Bldg_16x13x22"]
+material = ExtResource("5_bldg_a")
+size = Vector3(16, 13, 22)
+
+[sub_resource type="BoxShape3D" id="Shape_BoundaryNS"]
+size = Vector3(222, 1.4, 2)
+
+[sub_resource type="BoxMesh" id="Mesh_BoundaryNS"]
+material = ExtResource("9_bound")
+size = Vector3(222, 1.4, 2)
+
+[sub_resource type="BoxShape3D" id="Shape_BoundaryWE"]
+size = Vector3(2, 1.4, 218)
+
+[sub_resource type="BoxMesh" id="Mesh_BoundaryWE"]
+material = ExtResource("9_bound")
+size = Vector3(2, 1.4, 218)
+
+[sub_resource type="CylinderShape3D" id="Shape_Trunk"]
+height = 2.6
+radius = 0.25
+
+[sub_resource type="CylinderMesh" id="Mesh_Trunk"]
+material = ExtResource("10_trunk")
+top_radius = 0.2
+bottom_radius = 0.3
+height = 2.6
+radial_segments = 8
+
+[sub_resource type="SphereMesh" id="Mesh_Foliage"]
+material = ExtResource("11_foliage")
+radius = 1.6
+height = 2.8
+radial_segments = 10
+rings = 6
+
+[node name="TestArea" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, 0.383022, -0.427975, 0, 0.743145, 0.669131, 0.573576, -0.54812, 0.608749, 0, 40, 0)
+light_energy = 1.15
+shadow_enabled = true
+directional_shadow_mode = 0
+directional_shadow_max_distance = 140.0
+
+[node name="Ground" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("Shape_Ground")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
+cast_shadow = 0
+mesh = SubResource("Mesh_Ground")
+
+[node name="Roads" type="Node3D" parent="."]
+
+[node name="RoadNorth" type="MeshInstance3D" parent="Roads"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, -40)
+cast_shadow = 0
+mesh = SubResource("Mesh_RoadNS")
+
+[node name="RoadSouth" type="MeshInstance3D" parent="Roads"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 40)
+cast_shadow = 0
+mesh = SubResource("Mesh_RoadNS")
+
+[node name="RoadWest" type="MeshInstance3D" parent="Roads"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -40, 0.01, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_RoadWE")
+
+[node name="RoadEast" type="MeshInstance3D" parent="Roads"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0.01, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_RoadWE")
+
+[node name="LaneMarkings" type="Node3D" parent="Roads"]
+script = ExtResource("12_marks")
+dash_material = ExtResource("3_lane")
+
+[node name="Sidewalks" type="Node3D" parent="."]
+
+[node name="InnerBlock" type="StaticBody3D" parent="Sidewalks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Sidewalks/InnerBlock"]
+shape = SubResource("Shape_InnerSidewalk")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Sidewalks/InnerBlock"]
+cast_shadow = 0
+mesh = SubResource("Mesh_InnerSidewalk")
+
+[node name="OuterNorth" type="StaticBody3D" parent="Sidewalks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, -49.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Sidewalks/OuterNorth"]
+shape = SubResource("Shape_OuterSidewalkNS")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Sidewalks/OuterNorth"]
+cast_shadow = 0
+mesh = SubResource("Mesh_OuterSidewalkNS")
+
+[node name="OuterSouth" type="StaticBody3D" parent="Sidewalks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 49.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Sidewalks/OuterSouth"]
+shape = SubResource("Shape_OuterSidewalkNS")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Sidewalks/OuterSouth"]
+cast_shadow = 0
+mesh = SubResource("Mesh_OuterSidewalkNS")
+
+[node name="OuterWest" type="StaticBody3D" parent="Sidewalks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -49.5, 0.08, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Sidewalks/OuterWest"]
+shape = SubResource("Shape_OuterSidewalkWE")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Sidewalks/OuterWest"]
+cast_shadow = 0
+mesh = SubResource("Mesh_OuterSidewalkWE")
+
+[node name="OuterEast" type="StaticBody3D" parent="Sidewalks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49.5, 0.08, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Sidewalks/OuterEast"]
+shape = SubResource("Shape_OuterSidewalkWE")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Sidewalks/OuterEast"]
+cast_shadow = 0
+mesh = SubResource("Mesh_OuterSidewalkWE")
+
+[node name="CentralPark" type="Node3D" parent="."]
+
+[node name="ParkGrass" type="MeshInstance3D" parent="CentralPark"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.17, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_PlazaGrass")
+
+[node name="Tree1" type="StaticBody3D" parent="CentralPark"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 1.46, -4.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CentralPark/Tree1"]
+shape = SubResource("Shape_Trunk")
+
+[node name="Trunk" type="MeshInstance3D" parent="CentralPark/Tree1"]
+mesh = SubResource("Mesh_Trunk")
+
+[node name="Canopy" type="MeshInstance3D" parent="CentralPark/Tree1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+mesh = SubResource("Mesh_Foliage")
+
+[node name="Tree2" type="StaticBody3D" parent="CentralPark"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1.46, -4.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CentralPark/Tree2"]
+shape = SubResource("Shape_Trunk")
+
+[node name="Trunk" type="MeshInstance3D" parent="CentralPark/Tree2"]
+mesh = SubResource("Mesh_Trunk")
+
+[node name="Canopy" type="MeshInstance3D" parent="CentralPark/Tree2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+mesh = SubResource("Mesh_Foliage")
+
+[node name="Tree3" type="StaticBody3D" parent="CentralPark"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 1.46, 4.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CentralPark/Tree3"]
+shape = SubResource("Shape_Trunk")
+
+[node name="Trunk" type="MeshInstance3D" parent="CentralPark/Tree3"]
+mesh = SubResource("Mesh_Trunk")
+
+[node name="Canopy" type="MeshInstance3D" parent="CentralPark/Tree3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+mesh = SubResource("Mesh_Foliage")
+
+[node name="Tree4" type="StaticBody3D" parent="CentralPark"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1.46, 4.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CentralPark/Tree4"]
+shape = SubResource("Shape_Trunk")
+
+[node name="Trunk" type="MeshInstance3D" parent="CentralPark/Tree4"]
+mesh = SubResource("Mesh_Trunk")
+
+[node name="Canopy" type="MeshInstance3D" parent="CentralPark/Tree4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+mesh = SubResource("Mesh_Foliage")
+
+[node name="Buildings" type="Node3D" parent="."]
+
+[node name="TowerA" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17, 12.16, -17)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/TowerA"]
+shape = SubResource("Shape_Bldg_14x24x14")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/TowerA"]
+mesh = SubResource("Mesh_Bldg_14x24x14")
+
+[node name="OfficeB" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 7.16, -17)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/OfficeB"]
+shape = SubResource("Shape_Bldg_16x14x12")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/OfficeB"]
+mesh = SubResource("Mesh_Bldg_16x14x12")
+
+[node name="AptC" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17, 9.16, 17)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/AptC"]
+shape = SubResource("Shape_Bldg_14x18x14")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/AptC"]
+mesh = SubResource("Mesh_Bldg_14x18x14")
+
+[node name="ShopD" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 4.16, 17)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/ShopD"]
+shape = SubResource("Shape_Bldg_18x8x12")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/ShopD"]
+mesh = SubResource("Mesh_Bldg_18x8x12")
+
+[node name="OuterNW" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 8, -68)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/OuterNW"]
+shape = SubResource("Shape_Bldg_22x16x18")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/OuterNW"]
+mesh = SubResource("Mesh_Bldg_22x16x18")
+
+[node name="OuterNE" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 11, -68)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/OuterNE"]
+shape = SubResource("Shape_Bldg_20x22x18")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/OuterNE"]
+mesh = SubResource("Mesh_Bldg_20x22x18")
+
+[node name="OuterSW" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 6, 68)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/OuterSW"]
+shape = SubResource("Shape_Bldg_24x12x16")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/OuterSW"]
+mesh = SubResource("Mesh_Bldg_24x12x16")
+
+[node name="OuterSE" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 7.5, 68)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/OuterSE"]
+shape = SubResource("Shape_Bldg_18x15x18")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/OuterSE"]
+mesh = SubResource("Mesh_Bldg_18x15x18")
+
+[node name="OuterW" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -68, 9, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/OuterW"]
+shape = SubResource("Shape_Bldg_16x18x24")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/OuterW"]
+mesh = SubResource("Mesh_Bldg_16x18x24")
+
+[node name="OuterE" type="StaticBody3D" parent="Buildings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 68, 6.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Buildings/OuterE"]
+shape = SubResource("Shape_Bldg_16x13x22")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Buildings/OuterE"]
+mesh = SubResource("Mesh_Bldg_16x13x22")
+
+[node name="Boundary" type="Node3D" parent="."]
+
+[node name="WallNorth" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, -110)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boundary/WallNorth"]
+shape = SubResource("Shape_BoundaryNS")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boundary/WallNorth"]
+cast_shadow = 0
+mesh = SubResource("Mesh_BoundaryNS")
+
+[node name="WallSouth" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 110)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boundary/WallSouth"]
+shape = SubResource("Shape_BoundaryNS")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boundary/WallSouth"]
+cast_shadow = 0
+mesh = SubResource("Mesh_BoundaryNS")
+
+[node name="WallWest" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -110, 0.7, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boundary/WallWest"]
+shape = SubResource("Shape_BoundaryWE")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boundary/WallWest"]
+cast_shadow = 0
+mesh = SubResource("Mesh_BoundaryWE")
+
+[node name="WallEast" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 110, 0.7, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boundary/WallEast"]
+shape = SubResource("Shape_BoundaryWE")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boundary/WallEast"]
+cast_shadow = 0
+mesh = SubResource("Mesh_BoundaryWE")
+
+[node name="SpawnMarkers" type="Node3D" parent="."]
+
+[node name="PlayerSpawn" type="Marker3D" parent="SpawnMarkers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 30)
+
+[node name="CarSpawn" type="Marker3D" parent="SpawnMarkers"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0, 0.6, 43.5)
