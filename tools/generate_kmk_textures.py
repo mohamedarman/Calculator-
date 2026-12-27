@@ -384,6 +384,8 @@ def main() -> None:
     make_shop_sign("sign_delta.png", "DELTA MOTORS", "BIKE SERVICE & SPARES", (26, 46, 86), (246, 214, 72), (210, 168, 42))
     make_shop_sign("sign_vannam.png", "VANNAM MEDICALS", "24 HRS PHARMACY", (22, 108, 104), (245, 250, 248), (186, 228, 220))
     make_shop_sign("sign_bus_stand.png", "MARUDHAM BUS STAND", "CENTRAL TOWN TERMINUS", (24, 92, 54), (248, 242, 200), (235, 205, 92))
+    make_shop_sign("sign_lodge.png", "MARUDHAM LODGE", "ROOMS & STAY", (166, 38, 92), (252, 246, 248), (242, 198, 214))
+    make_shop_sign("sign_diner.png", "DELTA DINER", "SOUTH INDIAN MEALS", (184, 92, 22), (255, 248, 228), (248, 216, 128))
     print("Generated textures in:", OUT_DIR)
     for p in sorted(OUT_DIR.glob("*.png")):
         im = Image.open(p)

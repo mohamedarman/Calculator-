@@ -1,7 +1,9 @@
 extends CanvasLayer
-## Simultaneous multi-touch controller & compact HUD for Marudham playable town.
-## Left virtual joystick, right drag-to-look zone, Run toggle button, and Jump button
-## each track independent InputEventScreenTouch/Drag finger indices so both thumbs work together.
+## Simultaneous multi-touch controller, compact HUD, live circular minimap,
+## district badge, and aerial MAP overview with landmark fast-travel pills.
+
+signal map_mode_changed(is_map_open: bool)
+signal landmark_selected(pos: Vector3, yaw_deg: float)
 
 @export var joystick_radius: float = 68.0
 @export var joystick_deadzone: float = 0.14
@@ -17,6 +19,11 @@ extends CanvasLayer
 @onready var info_label: Label = $Root/TopLeftBar/VBox/InfoLabel
 @onready var btn_shadows: Button = $Root/TopLeftBar/VBox/ToggleRow/BtnShadows
 @onready var btn_cap: Button = $Root/TopLeftBar/VBox/ToggleRow/BtnCap
+@onready var district_label: Label = $Root/TopRightPanel/VBox/DistrictLabel
+@onready var minimap: Control = $Root/TopRightPanel/VBox/Minimap
+@onready var btn_map: Button = $Root/TopRightPanel/VBox/BtnMap
+@onready var landmark_bar: PanelContainer = $Root/LandmarkBar
+@onready var landmark_row: HBoxContainer = $Root/LandmarkBar/LandmarkRow
 @onready var credit_label: Label = $Root/CreditLabel
 @onready var look_hint: Label = $Root/LookHint
 
@@ -35,11 +42,9 @@ var _mouse_look_active: bool = false
 var _joystick_center: Vector2 = Vector2.ZERO
 var _move_vec: Vector2 = Vector2.ZERO
 var _run_toggled: bool = false
+var _map_open: bool = false
 var _fps_accum: float = 0.0
-var _fps_frames: int = 0
 var _cap_30: bool = true
-var _renderer_short: String = ""
-var _gpu_short: String = ""
 
 var _style_run_off: StyleBoxFlat
 var _style_run_on: StyleBoxFlat
@@ -56,17 +61,34 @@ func _ready() -> void:
 	btn_jump_visual.add_theme_stylebox_override("panel", _style_jump_off)
 
 	var method: String = str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "mobile"))
-	_renderer_short = "Mobile" if method == "mobile" else method.capitalize()
+	var renderer_short: String = "Mobile" if method == "mobile" else method.capitalize()
 	var gpu: String = RenderingServer.get_video_adapter_name()
 	if gpu.length() > 24:
 		gpu = gpu.substr(0, 24)
-	_gpu_short = gpu if gpu != "" else "GPU"
-	info_label.text = "%s · %s" % [_renderer_short, _gpu_short]
+	info_label.text = "%s · %s" % [renderer_short, gpu if gpu != "" else "GPU"]
 
 	btn_shadows.pressed.connect(_on_toggle_shadows)
 	btn_cap.pressed.connect(_on_toggle_cap)
+	btn_map.pressed.connect(_on_toggle_map)
+	_build_landmark_buttons()
 	_update_fps_buttons()
+	_apply_map_ui()
 	call_deferred("_refresh_joystick_home")
+
+
+func _build_landmark_buttons() -> void:
+	for lm: Dictionary in MarudhamMapData.LANDMARKS:
+		var b: Button = Button.new()
+		b.text = str(lm["name"])
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 13)
+		var pos: Vector3 = lm["pos"] as Vector3
+		var yaw: float = float(lm["yaw"])
+		b.pressed.connect(func() -> void:
+			landmark_selected.emit(pos, yaw)
+			set_map_open(false)
+		)
+		landmark_row.add_child(b)
 
 
 func bind_targets(player_node: Node, sun_node: DirectionalLight3D) -> void:
@@ -77,10 +99,21 @@ func bind_targets(player_node: Node, sun_node: DirectionalLight3D) -> void:
 	_update_fps_buttons()
 
 
-func set_shadows_enabled(enabled: bool) -> void:
-	if _sun_light != null:
-		_sun_light.shadow_enabled = enabled
-	_update_fps_buttons()
+func set_map_open(open: bool) -> void:
+	_map_open = open
+	_move_finger_id = -1
+	_look_finger_id = -1
+	_run_finger_id = -1
+	_jump_finger_id = -1
+	_mouse_move_active = false
+	_mouse_look_active = false
+	_reset_joystick()
+	_apply_map_ui()
+	map_mode_changed.emit(_map_open)
+
+
+func is_map_open() -> bool:
+	return _map_open
 
 
 func get_debug_state() -> Dictionary:
@@ -91,21 +124,35 @@ func get_debug_state() -> Dictionary:
 		"run_toggled": _run_toggled,
 		"jump_finger": _jump_finger_id,
 		"credit_text": credit_label.text,
+		"district": district_label.text,
+		"map_open": _map_open,
 		"cap_30": _cap_30,
 	}
 
 
+func _apply_map_ui() -> void:
+	joystick_base.visible = not _map_open
+	btn_run_visual.visible = not _map_open
+	btn_jump_visual.visible = not _map_open
+	look_hint.visible = not _map_open
+	landmark_bar.visible = _map_open
+	btn_map.text = "PLAY" if _map_open else "MAP"
+
+
 func _process(delta: float) -> void:
 	_fps_accum += delta
-	_fps_frames += 1
 	if _fps_accum >= 0.35:
 		var fps: int = int(round(Engine.get_frames_per_second()))
 		var cap_txt: String = "30" if _cap_30 else "Max"
 		fps_label.text = "MARUDHAM  |  FPS: %d / %s" % [fps, cap_txt]
 		_fps_accum = 0.0
-		_fps_frames = 0
 
-	# Mirror Shift key state on visual button when no touch overrides it
+	if _player != null:
+		var ppos: Vector3 = (_player as Node3D).global_position
+		var yaw: float = _camera_rig.rotation.y if _camera_rig != null else 0.0
+		minimap.call("update_player", ppos, yaw)
+		district_label.text = MarudhamMapData.get_district_name(ppos)
+
 	if _run_finger_id == -1 and Input.is_action_pressed("sprint") and not _run_toggled:
 		btn_run_visual.add_theme_stylebox_override("panel", _style_run_on)
 	elif not _run_toggled:
@@ -113,12 +160,13 @@ func _process(delta: float) -> void:
 
 
 func _refresh_joystick_home() -> void:
-	var rect: Rect2 = joystick_base.get_global_rect()
-	_joystick_center = rect.get_center()
+	_joystick_center = joystick_base.get_global_rect().get_center()
 	_place_knob(Vector2.ZERO)
 
 
 func _input(event: InputEvent) -> void:
+	if _map_open:
+		return
 	if event is InputEventScreenTouch:
 		_handle_screen_touch(event as InputEventScreenTouch)
 	elif event is InputEventScreenDrag:
@@ -135,15 +183,14 @@ func _to_canvas(screen_pos: Vector2) -> Vector2:
 
 
 func _hit_control(ctrl: Control, canvas_pos: Vector2, pad: float = 14.0) -> bool:
-	return ctrl.get_global_rect().grow(pad).has_point(canvas_pos)
+	return ctrl.visible and ctrl.get_global_rect().grow(pad).has_point(canvas_pos)
 
 
 func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 	var pos: Vector2 = _to_canvas(ev.position)
 	if ev.pressed:
-		if _hit_control(btn_shadows, pos, 4.0) or _hit_control(btn_cap, pos, 4.0):
+		if _hit_control(btn_shadows, pos, 4.0) or _hit_control(btn_cap, pos, 4.0) or _hit_control(btn_map, pos, 6.0):
 			return
-		# Check right-side action buttons first (independent finger IDs)
 		if _jump_finger_id == -1 and _hit_control(btn_jump_visual, pos, 18.0):
 			_jump_finger_id = ev.index
 			btn_jump_visual.add_theme_stylebox_override("panel", _style_jump_on)
@@ -154,14 +201,12 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 			_run_finger_id = ev.index
 			_set_run_toggled(not _run_toggled)
 			return
-		# Left 45% of screen activates virtual joystick
 		var vp_size: Vector2 = get_viewport().get_visible_rect().size
 		if _move_finger_id == -1 and pos.x < vp_size.x * 0.45 and pos.y > vp_size.y * 0.24:
 			_move_finger_id = ev.index
 			_refresh_joystick_home()
 			_update_joystick(pos)
 			return
-		# Right 55% drags camera look
 		if _look_finger_id == -1 and pos.x >= vp_size.x * 0.45:
 			_look_finger_id = ev.index
 			look_hint.modulate.a = 0.2
@@ -192,7 +237,7 @@ func _handle_desktop_mouse_button(ev: InputEventMouseButton) -> void:
 		return
 	var pos: Vector2 = _to_canvas(ev.position)
 	if ev.pressed:
-		if _hit_control(btn_shadows, pos, 2.0) or _hit_control(btn_cap, pos, 2.0):
+		if _hit_control(btn_shadows, pos, 2.0) or _hit_control(btn_cap, pos, 2.0) or _hit_control(btn_map, pos, 4.0):
 			return
 		if _hit_control(btn_jump_visual, pos, 6.0):
 			btn_jump_visual.add_theme_stylebox_override("panel", _style_jump_on)
@@ -228,10 +273,7 @@ func _update_joystick(canvas_pos: Vector2) -> void:
 	var clamped: Vector2 = offset.limit_length(joystick_radius)
 	_place_knob(clamped)
 	var norm: Vector2 = clamped / joystick_radius
-	if norm.length() < joystick_deadzone:
-		_move_vec = Vector2.ZERO
-	else:
-		_move_vec = norm
+	_move_vec = Vector2.ZERO if norm.length() < joystick_deadzone else norm
 	if _player != null:
 		_player.call("set_move_input", _move_vec)
 
@@ -244,9 +286,7 @@ func _reset_joystick() -> void:
 
 
 func _place_knob(offset: Vector2) -> void:
-	var base_half: Vector2 = joystick_base.size * 0.5
-	var knob_half: Vector2 = joystick_knob.size * 0.5
-	joystick_knob.position = base_half - knob_half + offset
+	joystick_knob.position = joystick_base.size * 0.5 - joystick_knob.size * 0.5 + offset
 
 
 func _set_run_toggled(active: bool) -> void:
@@ -267,6 +307,10 @@ func _on_toggle_cap() -> void:
 	_cap_30 = not _cap_30
 	Engine.max_fps = 30 if _cap_30 else 0
 	_update_fps_buttons()
+
+
+func _on_toggle_map() -> void:
+	set_map_open(not _map_open)
 
 
 func _update_fps_buttons() -> void:

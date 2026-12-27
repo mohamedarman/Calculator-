@@ -12,4 +12,10 @@ script = ExtResource("1_run")
 
 [node name="Player" parent="." instance=ExtResource("3_player")]
 
+[node name="OverviewCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 445, 455)
+near = 4.0
+fov = 52.0
+far = 1800.0
+
 [node name="TouchControls" parent="." instance=ExtResource("4_hud")]

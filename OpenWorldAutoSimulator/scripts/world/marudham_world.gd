@@ -1,8 +1,9 @@
 extends Node3D
-## Playable fictional town "Marudham" inspired by Kattumannarkoil.
-## Reuses the <=1K procedural textures (CC0-compatible) and architectural builders
-## from the street visual upgrade, adding full StaticBody3D collisions (layer 1)
-## for ground, buildings, walls, arches, bus stand, vehicles, poles, water edge, and map bounds.
+## Whole-town playable world builder for "Marudham" (fictional town inspired by Kattumannarkoil).
+## Combines the detailed hero street core (Bus Stand, Temple Arch, 7-tier Gopuram, textured TN houses & shops)
+## with a full ~720x820 m town grid (Vellaiyur NW, Kizhakkur NE, East Avenue, Kurunji SW, 3 ponds,
+## Marudham Lodge, Delta Diner, and surrounding checkered Cauvery-delta paddy fields).
+## All surroundings use MultiMeshInstance3D batching (~12 extra draw calls) for 30 FPS on 4 GB RAM Android.
 
 const TEX_DIR: String = "res://textures/kmk/"
 
@@ -10,16 +11,20 @@ const TEX_DIR: String = "res://textures/kmk/"
 @onready var sun_light: DirectionalLight3D = $SunLight
 @onready var world_root: Node3D = $WorldRoot
 
-# Spawn spot: clear sidewalk/forecourt beside Marudham Bus Stand facing straight through the Temple Arch to the Gopuram.
-const SPAWN_POS: Vector3 = Vector3(6.6, 0.12, -16.0)
-const SPAWN_YAW_DEG: float = 98.0
+var _static_batch: StaticBody3D = null
+var _roads: Array[Dictionary] = []
 
 var _mat_road: StandardMaterial3D
+var _mat_road_flat: StandardMaterial3D
 var _mat_ground: StandardMaterial3D
-var _mat_paddy: StandardMaterial3D
+var _mat_paddy_mm: StandardMaterial3D
 var _mat_sidewalk: StandardMaterial3D
 var _mat_stone: StandardMaterial3D
 var _mat_tile_roof: StandardMaterial3D
+var _mat_tile_mm: StandardMaterial3D
+var _mat_wall_mm: StandardMaterial3D
+var _mat_flat_roof_mm: StandardMaterial3D
+var _mat_compound_mm: StandardMaterial3D
 var _mat_awning: StandardMaterial3D
 var _mat_wood: StandardMaterial3D
 var _mat_dark: StandardMaterial3D
@@ -29,19 +34,40 @@ var _mat_gold: StandardMaterial3D
 var _mat_water: StandardMaterial3D
 var _mat_plaster_cache: Dictionary = {}
 
+# Stats exposed for verification script
+var generated_house_count: int = 0
+var generated_palm_count: int = 0
+var generated_shade_count: int = 0
+var generated_collider_count: int = 0
+
 
 func _ready() -> void:
+	_roads = MarudhamMapData.get_roads()
 	_init_environment()
 	_init_materials()
-	_build_playable_town()
+	_static_batch = StaticBody3D.new()
+	_static_batch.name = "TownStaticColliders"
+	_static_batch.collision_layer = 1
+	_static_batch.collision_mask = 0
+	world_root.add_child(_static_batch)
+	_build_whole_town()
 
 
 func get_spawn_position() -> Vector3:
-	return SPAWN_POS
+	return MarudhamMapData.SPAWN_POS
 
 
 func get_spawn_yaw_deg() -> float:
-	return SPAWN_YAW_DEG
+	return MarudhamMapData.SPAWN_YAW_DEG
+
+
+func get_stats() -> Dictionary:
+	return {
+		"houses": generated_house_count,
+		"palms": generated_palm_count,
+		"shade_trees": generated_shade_count,
+		"colliders": generated_collider_count,
+	}
 
 
 func _init_environment() -> void:
@@ -53,18 +79,19 @@ func _init_environment() -> void:
 	sky.sky_material = pano
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.36
+	env.ambient_light_energy = 0.38
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.72
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.70, 0.75, 0.78, 1.0)
-	env.fog_density = 0.0042
-	env.fog_sky_affect = 0.15
+	env.fog_light_color = Color(0.72, 0.77, 0.79, 1.0)
+	env.fog_density = 0.0014 # gentle atmospheric haze suitable for both street level and whole-map aerial view
+	env.fog_sky_affect = 0.12
 	world_env.environment = env
 
 	sun_light.light_color = Color(1.0, 0.94, 0.84, 1.0)
 	sun_light.light_energy = 0.92
 	sun_light.shadow_enabled = true
+	sun_light.directional_shadow_max_distance = 135.0
 
 
 func _load_tex(fname: String) -> Texture2D:
@@ -80,15 +107,21 @@ func _init_materials() -> void:
 	_mat_road.roughness = 0.94
 	_mat_road.uv1_scale = Vector3(1.0, 10.0, 1.0)
 
+	_mat_road_flat = StandardMaterial3D.new()
+	_mat_road_flat.albedo_texture = _load_tex("tex_road_albedo.png")
+	_mat_road_flat.albedo_color = Color(0.92, 0.91, 0.89, 1.0)
+	_mat_road_flat.roughness = 0.95
+
 	_mat_ground = StandardMaterial3D.new()
 	_mat_ground.albedo_texture = _load_tex("tex_ground_albedo.png")
 	_mat_ground.normal_enabled = true
 	_mat_ground.normal_texture = _load_tex("tex_ground_normal.png")
-	_mat_ground.normal_scale = 0.65
+	_mat_ground.normal_scale = 0.55
 	_mat_ground.roughness = 0.96
-	_mat_ground.uv1_scale = Vector3(22.0, 22.0, 1.0)
+	_mat_ground.uv1_scale = Vector3(72.0, 72.0, 1.0)
 
-	_mat_paddy = _flat_mat(Color(0.28, 0.44, 0.18, 1.0), 0.96)
+	_mat_paddy_mm = _flat_mat(Color.WHITE, 0.95)
+	_mat_paddy_mm.vertex_color_use_as_albedo = true
 
 	_mat_sidewalk = StandardMaterial3D.new()
 	_mat_sidewalk.albedo_color = Color(0.76, 0.74, 0.70, 1.0)
@@ -112,6 +145,23 @@ func _init_materials() -> void:
 	_mat_tile_roof.roughness = 0.82
 	_mat_tile_roof.uv1_scale = Vector3(3.0, 2.0, 1.0)
 
+	_mat_tile_mm = StandardMaterial3D.new()
+	_mat_tile_mm.albedo_texture = _load_tex("tex_mangalore_tile.png")
+	_mat_tile_mm.roughness = 0.86
+	_mat_tile_mm.vertex_color_use_as_albedo = true
+	_mat_tile_mm.uv1_scale = Vector3(2.0, 1.5, 1.0)
+
+	_mat_wall_mm = StandardMaterial3D.new()
+	_mat_wall_mm.albedo_texture = _load_tex("tex_wall_plaster.png")
+	_mat_wall_mm.roughness = 0.91
+	_mat_wall_mm.vertex_color_use_as_albedo = true
+
+	_mat_flat_roof_mm = _flat_mat(Color.WHITE, 0.90)
+	_mat_flat_roof_mm.vertex_color_use_as_albedo = true
+
+	_mat_compound_mm = _flat_mat(Color.WHITE, 0.92)
+	_mat_compound_mm.vertex_color_use_as_albedo = true
+
 	_mat_awning = StandardMaterial3D.new()
 	_mat_awning.albedo_texture = _load_tex("tex_shop_corrugated.png")
 	_mat_awning.roughness = 0.55
@@ -123,7 +173,7 @@ func _init_materials() -> void:
 	_mat_metal = _flat_mat(Color(0.22, 0.24, 0.26, 1.0), 0.5, 0.55)
 	_mat_wire = _flat_mat(Color(0.08, 0.08, 0.09, 1.0), 0.9)
 	_mat_gold = _flat_mat(Color(0.84, 0.66, 0.18, 1.0), 0.35, 0.65)
-	_mat_water = _flat_mat(Color(0.14, 0.36, 0.46, 1.0), 0.22, 0.12)
+	_mat_water = _flat_mat(Color(0.11, 0.27, 0.36, 1.0), 0.20, 0.14)
 
 
 func _flat_mat(col: Color, rough: float = 0.85, metal: float = 0.0) -> StandardMaterial3D:
@@ -150,6 +200,17 @@ func _plaster_mat(col: Color) -> StandardMaterial3D:
 	return m
 
 
+func _add_batch_col_box(size: Vector3, world_pos: Vector3, yaw_deg: float = 0.0) -> void:
+	var cs: CollisionShape3D = CollisionShape3D.new()
+	var shape: BoxShape3D = BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	cs.position = world_pos
+	cs.rotation_degrees.y = yaw_deg
+	_static_batch.add_child(cs)
+	generated_collider_count += 1
+
+
 func _add_col_box(parent: Node3D, size: Vector3, pos: Vector3, rot_deg: Vector3 = Vector3.ZERO, col_name: String = "") -> StaticBody3D:
 	var sb: StaticBody3D = StaticBody3D.new()
 	sb.collision_layer = 1
@@ -164,6 +225,7 @@ func _add_col_box(parent: Node3D, size: Vector3, pos: Vector3, rot_deg: Vector3 
 	cs.shape = shape
 	sb.add_child(cs)
 	parent.add_child(sb)
+	generated_collider_count += 1
 	return sb
 
 
@@ -179,6 +241,7 @@ func _add_col_cyl(parent: Node3D, radius: float, height: float, pos: Vector3) ->
 	cs.shape = shape
 	sb.add_child(cs)
 	parent.add_child(sb)
+	generated_collider_count += 1
 	return sb
 
 
@@ -193,7 +256,7 @@ func _add_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot_de
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if lod_end > 0.0:
 		mi.visibility_range_end = lod_end
-		mi.visibility_range_end_margin = 6.0
+		mi.visibility_range_end_margin = 8.0
 	parent.add_child(mi)
 	if collide:
 		_add_col_box(parent, size, pos, rot_deg)
@@ -214,7 +277,7 @@ func _add_cyl(parent: Node3D, r_top: float, r_bot: float, h: float, segs: int, p
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if lod_end > 0.0:
 		mi.visibility_range_end = lod_end
-		mi.visibility_range_end_margin = 6.0
+		mi.visibility_range_end_margin = 8.0
 	parent.add_child(mi)
 	if collide:
 		_add_col_cyl(parent, maxf(r_top, r_bot), h, pos)
@@ -226,9 +289,7 @@ func _add_sign_panel(parent: Node3D, tex_name: String, size: Vector2, pos: Vecto
 	holder.position = pos
 	holder.rotation_degrees.y = rot_y_deg
 	parent.add_child(holder)
-
-	_add_box(holder, Vector3(size.x + 0.14, size.y + 0.14, 0.12), Vector3.ZERO, _mat_metal, Vector3.ZERO, false, 120.0)
-
+	_add_box(holder, Vector3(size.x + 0.14, size.y + 0.14, 0.12), Vector3.ZERO, _mat_metal, Vector3.ZERO, false, 125.0)
 	var m: StandardMaterial3D = StandardMaterial3D.new()
 	m.albedo_texture = _load_tex(tex_name)
 	m.roughness = 0.65
@@ -239,42 +300,34 @@ func _add_sign_panel(parent: Node3D, tex_name: String, size: Vector2, pos: Vecto
 	face.material_override = m
 	face.position = Vector3(0.0, 0.0, 0.075)
 	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	face.visibility_range_end = 120.0
+	face.visibility_range_end = 125.0
 	holder.add_child(face)
 
 
-func _build_playable_town() -> void:
-	# 1. Ground plane (solid layer-1 collider top at y = 0.0) + lush delta paddy backdrop outside town
-	_add_box(world_root, Vector3(320.0, 0.2, 320.0), Vector3(0.0, -0.1, 0.0), _mat_ground, Vector3.ZERO, false, 0.0, true)
-	# Surrounding paddy fields beyond the town boundaries (visual delta flavor)
-	_add_box(world_root, Vector3(320.0, 0.04, 80.0), Vector3(-10.0, -0.01, -98.0), _mat_paddy, Vector3.ZERO, false)
-	_add_box(world_root, Vector3(320.0, 0.04, 80.0), Vector3(-10.0, -0.01, 98.0), _mat_paddy, Vector3.ZERO, false)
-	_add_box(world_root, Vector3(75.0, 0.04, 240.0), Vector3(-124.0, -0.01, 0.0), _mat_paddy, Vector3.ZERO, false)
+func _build_whole_town() -> void:
+	# 1. Ground plane (continuous solid collider top at y = 0.0)
+	_add_box(world_root, Vector3(1240.0, 0.2, 1240.0), Vector3(0.0, -0.1, 0.0), _mat_ground, Vector3.ZERO, false, 0.0, true)
 
-	# Main N-S road (solid top at y = 0.04) & sidewalks (solid top at y = 0.08 — low step-up friendly!)
-	_add_box(world_root, Vector3(10.0, 0.04, 116.0), Vector3(0.0, 0.02, 0.0), _mat_road, Vector3.ZERO, false, 0.0, true)
-	_add_box(world_root, Vector3(2.8, 0.08, 116.0), Vector3(-6.4, 0.04, 0.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
-	_add_box(world_root, Vector3(2.8, 0.08, 116.0), Vector3(6.4, 0.04, 0.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
+	# 2. Checkered green Cauvery-delta paddy fields wrapping the whole town
+	_build_paddy_fields(world_root)
 
-	# Temple lane branching West at z = -14 toward the Gopuram
-	var lane_mat: StandardMaterial3D = _mat_road.duplicate() as StandardMaterial3D
-	lane_mat.uv1_scale = Vector3(1.0, 4.5, 1.0)
-	_add_box(world_root, Vector3(7.6, 0.045, 46.0), Vector3(-27.0, 0.022, -14.0), lane_mat, Vector3(0.0, 90.0, 0.0), false, 0.0, true)
+	# 3. Single batched mesh for the entire town road network (+ hero sidewalks)
+	_build_all_roads(world_root)
+	_add_box(world_root, Vector3(2.8, 0.10, 108.0), Vector3(-6.4, 0.05, -2.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
+	_add_box(world_root, Vector3(2.8, 0.10, 108.0), Vector3(6.4, 0.05, -2.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
 
-	# Reservoir water east of bus stand + stone embankment wall + tall invisible water-edge barrier
-	_build_reservoir_and_edges(world_root)
+	# 4. All 3 ponds / tanks matching the uploaded map layout (all with water-edge barriers!)
+	_build_all_ponds(world_root)
 
-	# 2. Temple compound wall, walkable carved entrance arch & walkable 7-tier Rajagopuram
+	# 5. Hero landmarks: Temple complex (grand compound + arch + 7-tier gopuram + inner mandapams)
 	_build_temple_arch(world_root, Vector3(-9.0, 0.0, -14.0))
 	_build_detailed_gopuram(world_root, Vector3(-48.0, 0.0, -14.0))
-	_build_temple_wall(world_root, Vector3(-48.0, 0.0, -14.0))
+	_build_grand_temple_compound(world_root)
 
-	# 3. East side: Marudham Bus Stand (walkable open shelter!) + commercial shopfronts
+	# 6. Hero street east & west buildings + Marudham Bus Stand
 	_build_bus_stand(world_root, Vector3(16.0, 0.0, 4.0))
 	_build_shop_row(world_root, Vector3(10.8, 0.0, -30.0), -90.0, ["sign_kaveri.png", "sign_vannam.png"])
 	_build_shop_row(world_root, Vector3(10.8, 0.0, 34.0), -90.0, ["sign_cholan.png", "sign_delta.png"])
-
-	# 4. West side: detailed Tamil Nadu houses (solid walls, compound walls, open gates)
 	_build_modern_tn_house(world_root, Vector3(-13.5, 0.0, -29.0), 90.0, Color(0.20, 0.60, 0.56, 1.0), Color(0.84, 0.40, 0.18, 1.0), Color(0.82, 0.72, 0.72, 1.0))
 	_build_tiled_house(world_root, Vector3(-13.5, 0.0, -42.5), 90.0, Color(0.84, 0.76, 0.60, 1.0), Color(0.76, 0.68, 0.56, 1.0))
 	_build_modern_tn_house(world_root, Vector3(-13.5, 0.0, -1.0), 90.0, Color(0.84, 0.78, 0.66, 1.0), Color(0.74, 0.28, 0.22, 1.0), Color(0.80, 0.76, 0.70, 1.0))
@@ -282,48 +335,392 @@ func _build_playable_town() -> void:
 	_build_tiled_house(world_root, Vector3(-13.5, 0.0, 29.0), 90.0, Color(0.80, 0.70, 0.58, 1.0), Color(0.70, 0.62, 0.52, 1.0))
 	_build_modern_tn_house(world_root, Vector3(-13.5, 0.0, 42.5), 90.0, Color(0.66, 0.76, 0.72, 1.0), Color(0.78, 0.60, 0.28, 1.0), Color(0.76, 0.74, 0.68, 1.0))
 
-	# 5. Street props: electric poles, wires & vehicles (all solid)
+	# 7. Additional whole-map fictional landmarks (Marudham Lodge on east avenue, Delta Diner on NW highway)
+	_build_marudham_lodge(world_root, Vector3(162.0, 0.0, 18.0))
+	_build_delta_diner(world_root, Vector3(-145.0, 0.0, -328.0))
+
+	# 8. Hero street electric poles, overhead wires & parked vehicles
 	_build_electric_poles_and_wires(world_root)
 	_build_street_vehicles(world_root)
 
-	# 6. Coconut palms (2 LODs + thin trunk colliders) & shade trees
-	_build_coconut_palms_lod(world_root)
-	_build_shade_trees(world_root)
+	# 9. Batched whole-town residential blocks (~200+ houses across Vellaiyur, Kizhakkur, East Ave, Kurunji)
+	_build_batched_town_houses(world_root)
 
-	# 7. Invisible outer map perimeter walls so player cannot leave the town
-	_add_col_box(world_root, Vector3(120.0, 5.0, 1.2), Vector3(-24.0, 2.5, -54.0), Vector3.ZERO, "BoundNorth")
-	_add_col_box(world_root, Vector3(120.0, 5.0, 1.2), Vector3(-24.0, 2.5, 54.0), Vector3.ZERO, "BoundSouth")
-	_add_col_box(world_root, Vector3(1.2, 5.0, 112.0), Vector3(-84.5, 2.5, 0.0), Vector3.ZERO, "BoundWest")
+	# 10. Batched coconut palms (2 LODs) & rain/neem shade trees across the whole map
+	_build_whole_map_foliage(world_root)
+
+	# 11. Subtle town perimeter boundary corner walls (full walkable world enclosed at ±340 x ±380 m)
+	_add_batch_col_box(Vector3(MarudhamMapData.WORLD_HALF_X * 2.0, 6.0, 2.0), Vector3(0.0, 3.0, -MarudhamMapData.WORLD_HALF_Z))
+	_add_batch_col_box(Vector3(MarudhamMapData.WORLD_HALF_X * 2.0, 6.0, 2.0), Vector3(0.0, 3.0, MarudhamMapData.WORLD_HALF_Z))
+	_add_batch_col_box(Vector3(2.0, 6.0, MarudhamMapData.WORLD_HALF_Z * 2.0), Vector3(-MarudhamMapData.WORLD_HALF_X, 3.0, 0.0))
+	_add_batch_col_box(Vector3(2.0, 6.0, MarudhamMapData.WORLD_HALF_Z * 2.0), Vector3(MarudhamMapData.WORLD_HALF_X, 3.0, 0.0))
 
 
-func _build_reservoir_and_edges(parent: Node3D) -> void:
-	# Water body east of the bus stand (west edge at x = 36.0)
-	_add_box(parent, Vector3(60.0, 0.05, 120.0), Vector3(66.0, 0.02, -4.0), _mat_water, Vector3.ZERO, false)
-	# Distant green far bank so the reservoir feels grounded against the delta horizon
-	_add_box(parent, Vector3(24.0, 0.35, 130.0), Vector3(106.0, 0.12, -4.0), _mat_paddy, Vector3.ZERO, false)
-	# Properly UV-tiled granite embankment curb along the entire water edge
+func _build_all_roads(parent: Node3D) -> void:
+	# Combine every town road segment into ONE single SurfaceTool draw call!
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for rd: Dictionary in _roads:
+		var w: float = float(rd["width"])
+		var hw: float = w * 0.5
+		var y: float = 0.065 if bool(rd["is_main"]) else 0.055
+		var pts: PackedVector2Array = rd["pts"] as PackedVector2Array
+		var v_accum: float = 0.0
+		for i: int in range(pts.size() - 1):
+			var a2: Vector2 = pts[i]
+			var b2: Vector2 = pts[i + 1]
+			var dir: Vector2 = b2 - a2
+			var seg_len: float = dir.length()
+			if seg_len < 0.1:
+				continue
+			var n: Vector2 = Vector2(-dir.y, dir.x) / seg_len * hw
+			var v0: float = v_accum / 12.0
+			var v1: float = (v_accum + seg_len) / 12.0
+			v_accum += seg_len
+
+			var p0: Vector3 = Vector3(a2.x - n.x, y, a2.y - n.y)
+			var p1: Vector3 = Vector3(a2.x + n.x, y, a2.y + n.y)
+			var p2: Vector3 = Vector3(b2.x + n.x, y, b2.y + n.y)
+			var p3: Vector3 = Vector3(b2.x - n.x, y, b2.y - n.y)
+
+			st.set_normal(Vector3.UP); st.set_uv(Vector2(0.0, v0)); st.add_vertex(p0)
+			st.set_normal(Vector3.UP); st.set_uv(Vector2(1.0, v1)); st.add_vertex(p2)
+			st.set_normal(Vector3.UP); st.set_uv(Vector2(1.0, v0)); st.add_vertex(p1)
+
+			st.set_normal(Vector3.UP); st.set_uv(Vector2(0.0, v0)); st.add_vertex(p0)
+			st.set_normal(Vector3.UP); st.set_uv(Vector2(0.0, v1)); st.add_vertex(p3)
+			st.set_normal(Vector3.UP); st.set_uv(Vector2(1.0, v1)); st.add_vertex(p2)
+
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = "WholeTownRoads"
+	mi.mesh = st.commit()
+	mi.material_override = _mat_road_flat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+
+func _build_paddy_fields(parent: Node3D) -> void:
+	# Checkered green Cauvery-delta paddy plots wrapping outside the town boundary (1 MultiMesh draw call!)
+	var boundary: PackedVector2Array = MarudhamMapData.get_boundary_polygon()
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 90210
+	var colors: Array[Color] = [
+		Color(0.24, 0.42, 0.16, 1.0),
+		Color(0.32, 0.49, 0.18, 1.0),
+		Color(0.20, 0.36, 0.14, 1.0),
+		Color(0.42, 0.48, 0.21, 1.0), # ripening golden-green patch
+		Color(0.28, 0.45, 0.17, 1.0),
+	]
+	var tfs: Array[Transform3D] = []
+	var cols: Array[Color] = []
+	var cell_x: float = 48.0
+	var cell_z: float = 40.0
+	var gx: float = -540.0
+	while gx <= 540.0:
+		var gz: float = -540.0
+		while gz <= 540.0:
+			var center: Vector2 = Vector2(gx + rng.randf_range(-3.0, 3.0), gz + rng.randf_range(-3.0, 3.0))
+			if not Geometry2D.is_point_in_polygon(center, boundary):
+				if not MarudhamMapData.is_near_road(center, 18.0, _roads):
+					var pw: float = cell_x * rng.randf_range(0.76, 0.90)
+					var pd: float = cell_z * rng.randf_range(0.76, 0.90)
+					var b: Basis = Basis.IDENTITY.scaled(Vector3(pw, 1.0, pd))
+					tfs.append(Transform3D(b, Vector3(center.x, 0.014, center.y)))
+					cols.append(colors[rng.randi_range(0, colors.size() - 1)])
+			gz += cell_z
+		gx += cell_x
+
+	var qm: PlaneMesh = PlaneMesh.new()
+	qm.size = Vector2(1.0, 1.0)
+	_spawn_mm_colored(parent, "DeltaPaddyFields", qm, _mat_paddy_mm, tfs, cols, false, 0.0, 0.0)
+
+
+func _build_all_ponds(parent: Node3D) -> void:
 	var bank_stone: StandardMaterial3D = _mat_stone.duplicate() as StandardMaterial3D
-	bank_stone.uv1_scale = Vector3(16.0, 0.6, 1.0)
-	_add_box(parent, Vector3(0.9, 0.75, 116.0), Vector3(35.6, 0.375, 0.0), bank_stone, Vector3.ZERO, true, 0.0, false)
-	# Water edge corner stone posts for clear visual readability
-	for pz: float in [-48.0, -32.0, -16.0, 0.0, 16.0, 32.0, 48.0]:
-		_add_box(parent, Vector3(1.1, 1.05, 1.1), Vector3(35.6, 0.525, pz), _mat_stone, Vector3.ZERO, false, 110.0)
-	# Solid water-edge barrier so player cannot walk or jump into the reservoir
-	_add_col_box(parent, Vector3(1.0, 4.5, 120.0), Vector3(35.6, 2.25, 0.0), Vector3.ZERO, "WaterEdgeBarrier")
+	bank_stone.uv1_scale = Vector3(8.0, 0.6, 1.0)
+	var bund_mat: StandardMaterial3D = _flat_mat(Color(0.32, 0.36, 0.24, 1.0), 0.95)
+	# Water body raised slightly (top at y = 0.14) inside taller embankment walls so zero z-fighting from aerial view
+	var water_mat_deep: StandardMaterial3D = _flat_mat(Color(0.08, 0.25, 0.38, 1.0), 0.18, 0.16)
+	for pd: Dictionary in MarudhamMapData.get_ponds():
+		var r: Rect2 = pd["rect"] as Rect2
+		var cx: float = r.position.x + r.size.x * 0.5
+		var cz: float = r.position.y + r.size.y * 0.5
+		var is_tank: bool = str(pd["style"]) == "tank"
+		# Water surface (thicker slab, bottom below ground, top at y = 0.14)
+		_add_box(parent, Vector3(r.size.x, 0.28, r.size.y), Vector3(cx, 0.0, cz), water_mat_deep, Vector3.ZERO, false)
+		var em_mat: Material = bank_stone if is_tank else bund_mat
+		var wall_h: float = 0.78 if is_tank else 0.58
+		var wall_t: float = 1.4 if is_tank else 2.6
+		# 4 visible embankment edges + tall invisible water-edge barrier colliders
+		_add_box(parent, Vector3(r.size.x + wall_t, wall_h, wall_t), Vector3(cx, wall_h * 0.5, r.position.y), em_mat, Vector3.ZERO, is_tank)
+		_add_box(parent, Vector3(r.size.x + wall_t, wall_h, wall_t), Vector3(cx, wall_h * 0.5, r.end.y), em_mat, Vector3.ZERO, is_tank)
+		_add_box(parent, Vector3(wall_t, wall_h, r.size.y + wall_t), Vector3(r.position.x, wall_h * 0.5, cz), em_mat, Vector3.ZERO, is_tank)
+		_add_box(parent, Vector3(wall_t, wall_h, r.size.y + wall_t), Vector3(r.end.x, wall_h * 0.5, cz), em_mat, Vector3.ZERO, is_tank)
+		_add_batch_col_box(Vector3(r.size.x + wall_t, 4.2, wall_t), Vector3(cx, 2.1, r.position.y))
+		_add_batch_col_box(Vector3(r.size.x + wall_t, 4.2, wall_t), Vector3(cx, 2.1, r.end.y))
+		_add_batch_col_box(Vector3(wall_t, 4.2, r.size.y + wall_t), Vector3(r.position.x, 2.1, cz))
+		_add_batch_col_box(Vector3(wall_t, 4.2, r.size.y + wall_t), Vector3(r.end.x, 2.1, cz))
+		if is_tank:
+			# Corner granite pillars on main town tank
+			for corner: Vector2 in [r.position, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), r.end]:
+				_add_box(parent, Vector3(1.8, 1.35, 1.8), Vector3(corner.x, 0.675, corner.y), _mat_stone, Vector3.ZERO, false, 180.0)
 
 
-func _build_temple_wall(parent: Node3D, gop_pos: Vector3) -> void:
-	var white_wall: StandardMaterial3D = _plaster_mat(Color(0.82, 0.77, 0.68, 1.0))
+func _build_grand_temple_compound(parent: Node3D) -> void:
+	var r: Rect2 = MarudhamMapData.TEMPLE_RECT
+	var cx: float = r.position.x + r.size.x * 0.5
+	var cz: float = r.position.y + r.size.y * 0.5
+	var white_wall: StandardMaterial3D = _plaster_mat(Color(0.84, 0.78, 0.68, 1.0))
 	var red_band: StandardMaterial3D = _plaster_mat(Color(0.58, 0.20, 0.16, 1.0))
-	for z_off: float in [-26.0, 26.0]:
-		_add_box(parent, Vector3(0.8, 3.8, 38.0), gop_pos + Vector3(0.0, 1.9, z_off), white_wall, Vector3.ZERO, true, 0.0, true)
-		_add_box(parent, Vector3(0.86, 1.25, 38.0), gop_pos + Vector3(0.0, 0.625, z_off), red_band, Vector3.ZERO, false)
-	# Courtyard floor behind gopuram (solid at y = 0.12)
-	_add_box(parent, Vector3(36.0, 0.12, 60.0), gop_pos + Vector3(-18.0, 0.06, 0.0), _mat_stone, Vector3.ZERO, false, 0.0, true)
-	# Back & side temple courtyard enclosure walls
-	_add_box(parent, Vector3(0.9, 3.8, 60.0), gop_pos + Vector3(-36.0, 1.9, 0.0), white_wall, Vector3.ZERO, true, 0.0, true)
-	_add_box(parent, Vector3(36.0, 3.8, 0.9), gop_pos + Vector3(-18.0, 1.9, -30.0), white_wall, Vector3.ZERO, true, 0.0, true)
-	_add_box(parent, Vector3(36.0, 3.8, 0.9), gop_pos + Vector3(-18.0, 1.9, 30.0), white_wall, Vector3.ZERO, true, 0.0, true)
+	# Stone courtyard floor (solid top at y = 0.12)
+	_add_box(parent, Vector3(r.size.x, 0.12, r.size.y), Vector3(cx, 0.06, cz), _mat_stone, Vector3.ZERO, false, 0.0, true)
+	# Front east compound walls flanking the Gopuram
+	_add_box(parent, Vector3(0.9, 3.8, 22.0), Vector3(r.end.x, 1.9, r.position.y + 11.0), white_wall, Vector3.ZERO, true, 0.0, true)
+	_add_box(parent, Vector3(0.95, 1.25, 22.0), Vector3(r.end.x, 0.625, r.position.y + 11.0), red_band, Vector3.ZERO, false)
+	_add_box(parent, Vector3(0.9, 3.8, 22.0), Vector3(r.end.x, 1.9, r.end.y - 11.0), white_wall, Vector3.ZERO, true, 0.0, true)
+	_add_box(parent, Vector3(0.95, 1.25, 22.0), Vector3(r.end.x, 0.625, r.end.y - 11.0), red_band, Vector3.ZERO, false)
+	# North, South & West perimeter walls
+	_add_box(parent, Vector3(r.size.x, 3.8, 0.9), Vector3(cx, 1.9, r.position.y), white_wall, Vector3.ZERO, true, 0.0, true)
+	_add_box(parent, Vector3(r.size.x, 3.8, 0.9), Vector3(cx, 1.9, r.end.y), white_wall, Vector3.ZERO, true, 0.0, true)
+	_add_box(parent, Vector3(0.9, 3.8, r.size.y), Vector3(r.position.x, 1.9, cz), white_wall, Vector3.ZERO, true, 0.0, true)
+	# Inner Sanctum & Golden Vimana dome inside the courtyard (iconic aerial silhouette!)
+	_add_box(parent, Vector3(18.0, 5.4, 22.0), Vector3(-86.0, 2.7, -14.0), _mat_stone, Vector3.ZERO, true, 0.0, true)
+	_add_box(parent, Vector3(11.0, 3.2, 11.0), Vector3(-86.0, 7.0, -14.0), _plaster_mat(Color(0.76, 0.64, 0.42, 1.0)), Vector3.ZERO, false)
+	_add_cyl(parent, 1.2, 3.8, 4.2, 8, Vector3(-86.0, 10.6, -14.0), _mat_gold, Vector3.ZERO, false)
+	# Flagstaff (Dwajasthambam) east of sanctum
+	_add_cyl(parent, 0.16, 0.24, 11.0, 6, Vector3(-63.0, 5.5, -14.0), _mat_gold, Vector3.ZERO, false, 0.0, true)
+
+
+func _build_marudham_lodge(parent: Node3D, pos: Vector3) -> void:
+	# Fictional landmark replacing the real hotel pin on East Avenue
+	var lg: Node3D = Node3D.new()
+	lg.name = "MarudhamLodge"
+	lg.position = pos
+	lg.rotation_degrees.y = -90.0
+	parent.add_child(lg)
+	_add_box(lg, Vector3(24.0, 0.16, 20.0), Vector3(0.0, 0.08, 0.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
+	_add_box(lg, Vector3(18.0, 10.5, 11.5), Vector3(0.0, 5.25, -1.5), _plaster_mat(Color(0.76, 0.42, 0.52, 1.0)), Vector3.ZERO, true, 0.0, true)
+	_add_box(lg, Vector3(18.6, 0.6, 12.2), Vector3(0.0, 10.7, -1.5), _plaster_mat(Color(0.90, 0.86, 0.80, 1.0)), Vector3.ZERO, false)
+	for floor_y: float in [2.6, 5.6, 8.4]:
+		for wx: float in [-6.0, -2.0, 2.0, 6.0]:
+			_add_box(lg, Vector3(2.2, 1.4, 0.2), Vector3(wx, floor_y, 4.3), _mat_dark, Vector3.ZERO, false, 180.0)
+	_add_sign_panel(lg, "sign_lodge.png", Vector2(9.2, 2.3), Vector3(0.0, 12.1, 4.2), 0.0)
+
+
+func _build_delta_diner(parent: Node3D, pos: Vector3) -> void:
+	# Fictional roadside eatery cluster on the NW highway (replacing real restaurant pin)
+	var dd: Node3D = Node3D.new()
+	dd.name = "DeltaDiner"
+	dd.position = pos
+	parent.add_child(dd)
+	_add_box(dd, Vector3(28.0, 0.12, 22.0), Vector3(0.0, 0.06, 0.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
+	_add_box(dd, Vector3(16.0, 4.6, 10.0), Vector3(0.0, 2.3, -2.0), _plaster_mat(Color(0.88, 0.72, 0.52, 1.0)), Vector3.ZERO, true, 0.0, true)
+	_add_box(dd, Vector3(17.2, 0.45, 11.2), Vector3(0.0, 4.8, -2.0), _mat_tile_roof, Vector3.ZERO, false)
+	_add_sign_panel(dd, "sign_diner.png", Vector2(8.6, 2.15), Vector3(0.0, 6.1, 3.1), 0.0)
+
+
+func _build_batched_town_houses(parent: Node3D) -> void:
+	# Generates ~200+ Tamil Nadu residential houses across Vellaiyur (NW), Kizhakkur (NE),
+	# East Avenue, SE blocks, and Kurunji (SW) using ONLY 4 MultiMeshInstance3D draw calls!
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 202612
+	var boundary: PackedVector2Array = MarudhamMapData.get_boundary_polygon()
+	var ponds: Array[Dictionary] = MarudhamMapData.get_ponds()
+	var lodge_rect: Rect2 = Rect2(146.0, 0.0, 32.0, 36.0)
+	var diner_rect: Rect2 = Rect2(-164.0, -345.0, 38.0, 36.0)
+
+	var wall_palette: Array[Color] = [
+		Color(0.86, 0.80, 0.68, 1.0),
+		Color(0.76, 0.80, 0.78, 1.0),
+		Color(0.84, 0.72, 0.62, 1.0),
+		Color(0.74, 0.80, 0.84, 1.0),
+		Color(0.88, 0.78, 0.56, 1.0),
+		Color(0.68, 0.78, 0.70, 1.0),
+		Color(0.82, 0.66, 0.60, 1.0),
+	]
+	var roof_flat_palette: Array[Color] = [
+		Color(0.78, 0.76, 0.72, 1.0),
+		Color(0.72, 0.70, 0.66, 1.0),
+		Color(0.68, 0.64, 0.60, 1.0),
+	]
+	var roof_tile_palette: Array[Color] = [
+		Color(0.95, 0.88, 0.84, 1.0),
+		Color(0.86, 0.78, 0.72, 1.0),
+		Color(0.78, 0.72, 0.66, 1.0),
+	]
+
+	var wall_tfs: Array[Transform3D] = []; var wall_cols: Array[Color] = []
+	var flat_tfs: Array[Transform3D] = []; var flat_cols: Array[Color] = []
+	var tile_tfs: Array[Transform3D] = []; var tile_cols: Array[Color] = []
+	var comp_tfs: Array[Transform3D] = []; var comp_cols: Array[Color] = []
+
+	var gx: float = -266.0
+	while gx <= 236.0:
+		var gz: float = -282.0
+		while gz <= 246.0:
+			var px: float = gx + rng.randf_range(-2.2, 2.2)
+			var pz: float = gz + rng.randf_range(-2.2, 2.2)
+			var p2: Vector2 = Vector2(px, pz)
+			gz += 19.5
+			if rng.randf() < 0.22:
+				continue # breathing room for yards, groves & gardens
+			if not Geometry2D.is_point_in_polygon(p2, boundary):
+				continue
+			if MarudhamMapData.HERO_ZONE.has_point(p2):
+				continue
+			if MarudhamMapData.TEMPLE_RECT.grow(8.0).has_point(p2):
+				continue
+			if lodge_rect.has_point(p2) or diner_rect.has_point(p2):
+				continue
+			if MarudhamMapData.is_near_road(p2, 6.2, _roads):
+				continue
+			var inside_pond: bool = false
+			for pd: Dictionary in ponds:
+				if (pd["rect"] as Rect2).grow(7.0).has_point(p2):
+					inside_pond = true
+					break
+			if inside_pond:
+				continue
+
+			var w: float = rng.randf_range(7.2, 10.6)
+			var d: float = rng.randf_range(6.8, 9.6)
+			var two_story: bool = rng.randf() < 0.36
+			var h: float = rng.randf_range(5.8, 6.8) if two_story else rng.randf_range(3.3, 4.1)
+			var yaw_deg: float = 0.0 if rng.randf() < 0.5 else 90.0
+			var yaw_rad: float = deg_to_rad(yaw_deg)
+			var rot_b: Basis = Basis(Vector3.UP, yaw_rad)
+
+			# Main house body
+			wall_tfs.append(Transform3D(rot_b.scaled(Vector3(w, h, d)), Vector3(px, h * 0.5, pz)))
+			wall_cols.append(wall_palette[rng.randi_range(0, wall_palette.size() - 1)])
+
+			# Roof: flat terrace or pitched Mangalore-tile
+			if two_story or rng.randf() < 0.55:
+				flat_tfs.append(Transform3D(rot_b.scaled(Vector3(w + 0.6, 0.45, d + 0.6)), Vector3(px, h + 0.22, pz)))
+				flat_cols.append(roof_flat_palette[rng.randi_range(0, roof_flat_palette.size() - 1)])
+			else:
+				tile_tfs.append(Transform3D(rot_b.scaled(Vector3(w + 1.0, 1.45, d + 1.0)), Vector3(px, h + 0.72, pz)))
+				tile_cols.append(roof_tile_palette[rng.randi_range(0, roof_tile_palette.size() - 1)])
+
+			# Subtle low compound wall border (visual courtyard ground rim)
+			comp_tfs.append(Transform3D(rot_b.scaled(Vector3(w + 2.8, 0.14, d + 2.8)), Vector3(px, 0.07, pz)))
+			comp_cols.append(Color(0.68, 0.64, 0.58, 1.0))
+
+			# Solid physics collider for the house (added to single StaticBody3D batch!)
+			_add_batch_col_box(Vector3(w, h + 0.4, d), Vector3(px, (h + 0.4) * 0.5, pz), yaw_deg)
+			generated_house_count += 1
+		gx += 20.5
+
+	var unit_box: BoxMesh = BoxMesh.new()
+	unit_box.size = Vector3(1.0, 1.0, 1.0)
+	_spawn_mm_colored(parent, "TownHouseWalls", unit_box, _mat_wall_mm, wall_tfs, wall_cols, true, 0.0, 0.0)
+	_spawn_mm_colored(parent, "TownHouseRoofsFlat", unit_box, _mat_flat_roof_mm, flat_tfs, flat_cols, false, 0.0, 0.0)
+	var gable_mesh: ArrayMesh = _make_gable_roof_mesh()
+	_spawn_mm_colored(parent, "TownHouseRoofsTile", gable_mesh, _mat_tile_mm, tile_tfs, tile_cols, false, 0.0, 0.0)
+	_spawn_mm_colored(parent, "TownHousePlinths", unit_box, _mat_compound_mm, comp_tfs, comp_cols, false, 0.0, 260.0)
+
+
+func _make_gable_roof_mesh() -> ArrayMesh:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var p_fl: Vector3 = Vector3(-0.5, -0.5, 0.5)
+	var p_fr: Vector3 = Vector3(0.5, -0.5, 0.5)
+	var p_bl: Vector3 = Vector3(-0.5, -0.5, -0.5)
+	var p_br: Vector3 = Vector3(0.5, -0.5, -0.5)
+	var r_l: Vector3 = Vector3(-0.5, 0.5, 0.0)
+	var r_r: Vector3 = Vector3(0.5, 0.5, 0.0)
+	# Front slope
+	st.set_uv(Vector2(0, 1)); st.add_vertex(p_fl); st.set_uv(Vector2(1, 1)); st.add_vertex(p_fr); st.set_uv(Vector2(1, 0)); st.add_vertex(r_r)
+	st.set_uv(Vector2(0, 1)); st.add_vertex(p_fl); st.set_uv(Vector2(1, 0)); st.add_vertex(r_r); st.set_uv(Vector2(0, 0)); st.add_vertex(r_l)
+	# Back slope
+	st.set_uv(Vector2(1, 1)); st.add_vertex(p_br); st.set_uv(Vector2(0, 1)); st.add_vertex(p_bl); st.set_uv(Vector2(0, 0)); st.add_vertex(r_l)
+	st.set_uv(Vector2(1, 1)); st.add_vertex(p_br); st.set_uv(Vector2(0, 0)); st.add_vertex(r_l); st.set_uv(Vector2(1, 0)); st.add_vertex(r_r)
+	# Side gables
+	st.add_vertex(p_bl); st.add_vertex(p_fl); st.add_vertex(r_l)
+	st.add_vertex(p_fr); st.add_vertex(p_br); st.add_vertex(r_r)
+	st.generate_normals()
+	return st.commit()
+
+
+func _build_whole_map_foliage(parent: Node3D) -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 608301
+	var ponds: Array[Dictionary] = MarudhamMapData.get_ponds()
+	var palm_tfs: Array[Transform3D] = []
+	var shade_trunk_tfs: Array[Transform3D] = []
+	var shade_crown_tfs: Array[Transform3D] = []
+	var shade_crown_cols: Array[Color] = []
+
+	# Hand-placed hero street palms
+	var hero_palms: Array[Vector3] = [
+		Vector3(-24.0, 0.0, -34.0), Vector3(-28.0, 0.0, -44.0),
+		Vector3(-22.0, 0.0, 4.0), Vector3(-26.0, 0.0, 22.0),
+		Vector3(-28.0, 0.0, -24.0), Vector3(-34.0, 0.0, 2.0),
+		Vector3(-39.0, 0.0, -34.0), Vector3(-42.0, 0.0, 10.0),
+		Vector3(24.0, 0.0, -24.0), Vector3(26.0, 0.0, -40.0),
+		Vector3(28.0, 0.0, 22.0), Vector3(26.0, 0.0, 38.0),
+		Vector3(33.0, 0.0, -14.0), Vector3(33.0, 0.0, 8.0),
+	]
+	for hp: Vector3 in hero_palms:
+		var s: float = rng.randf_range(0.95, 1.2)
+		palm_tfs.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s, s, s)), hp))
+		_add_col_cyl(parent, 0.30 * s, 5.0, hp + Vector3(0.0, 2.5, 0.0))
+
+	# Organic grove palms & shade trees across the whole 720x820 m town + pond banks + paddy bunds
+	var attempts: int = 0
+	while (palm_tfs.size() < 190 or shade_trunk_tfs.size() < 150) and attempts < 2200:
+		attempts += 1
+		var p: Vector2 = Vector2(rng.randf_range(-330.0, 330.0), rng.randf_range(-350.0, 340.0))
+		if MarudhamMapData.is_near_road(p, 5.2, _roads):
+			continue
+		if MarudhamMapData.TEMPLE_RECT.grow(2.0).has_point(p):
+			continue
+		if MarudhamMapData.BUS_STAND_RECT.grow(2.0).has_point(p):
+			continue
+		if Rect2(-18.0, -52.0, 34.0, 102.0).has_point(p):
+			continue
+		var in_pond: bool = false
+		for pd: Dictionary in ponds:
+			if (pd["rect"] as Rect2).grow(3.2).has_point(p):
+				in_pond = true
+				break
+		if in_pond:
+			continue
+		if palm_tfs.size() < 190 and rng.randf() < 0.56:
+			var sc: float = rng.randf_range(0.88, 1.32)
+			palm_tfs.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc, sc)), Vector3(p.x, 0.0, p.y)))
+		elif shade_trunk_tfs.size() < 150:
+			var ts: float = rng.randf_range(0.85, 1.45)
+			shade_trunk_tfs.append(Transform3D(Basis.IDENTITY.scaled(Vector3(ts, ts, ts)), Vector3(p.x, 2.2 * ts, p.y)))
+			shade_crown_tfs.append(Transform3D(Basis.IDENTITY.scaled(Vector3(ts * 1.15, ts * 0.85, ts * 1.15)), Vector3(p.x, 5.2 * ts, p.y)))
+			shade_crown_cols.append(Color(rng.randf_range(0.14, 0.24), rng.randf_range(0.32, 0.44), rng.randf_range(0.12, 0.19), 1.0))
+
+	generated_palm_count = palm_tfs.size()
+	generated_shade_count = shade_trunk_tfs.size()
+
+	var trunk_mat: StandardMaterial3D = _flat_mat(Color(0.38, 0.30, 0.21, 1.0), 0.95)
+	var frond_mat: StandardMaterial3D = _flat_mat(Color.WHITE, 0.82)
+	frond_mat.vertex_color_use_as_albedo = true
+	frond_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var trunk_lod0: ArrayMesh = _make_palm_trunk_mesh(true); trunk_lod0.surface_set_material(0, trunk_mat)
+	var crown_lod0: ArrayMesh = _make_palm_crown_mesh(11, 2); crown_lod0.surface_set_material(0, frond_mat)
+	var trunk_lod1: ArrayMesh = _make_palm_trunk_mesh(false); trunk_lod1.surface_set_material(0, trunk_mat)
+	var crown_lod1: ArrayMesh = _make_palm_crown_mesh(5, 1); crown_lod1.surface_set_material(0, frond_mat)
+
+	_spawn_mm(parent, "PalmsTrunkLOD0", trunk_lod0, palm_tfs, false, 0.0, 120.0)
+	_spawn_mm(parent, "PalmsCrownLOD0", crown_lod0, palm_tfs, false, 0.0, 120.0)
+	_spawn_mm(parent, "PalmsTrunkLOD1", trunk_lod1, palm_tfs, false, 120.0, 0.0)
+	_spawn_mm(parent, "PalmsCrownLOD1", crown_lod1, palm_tfs, false, 120.0, 0.0)
+
+	var st_mesh: CylinderMesh = CylinderMesh.new()
+	st_mesh.top_radius = 0.28; st_mesh.bottom_radius = 0.44; st_mesh.height = 4.4; st_mesh.radial_segments = 6
+	var sc_mesh: SphereMesh = SphereMesh.new()
+	sc_mesh.radius = 3.2; sc_mesh.height = 4.0; sc_mesh.radial_segments = 8; sc_mesh.rings = 5
+	var leaf_mm_mat: StandardMaterial3D = _flat_mat(Color.WHITE, 0.90)
+	leaf_mm_mat.vertex_color_use_as_albedo = true
+	_spawn_mm(parent, "ShadeTrunks", st_mesh, shade_trunk_tfs, false, 0.0, 260.0)
+	_spawn_mm_colored(parent, "ShadeCrowns", sc_mesh, leaf_mm_mat, shade_crown_tfs, shade_crown_cols, false, 0.0, 0.0)
 
 
 func _build_temple_arch(parent: Node3D, pos: Vector3) -> void:
@@ -331,18 +728,14 @@ func _build_temple_arch(parent: Node3D, pos: Vector3) -> void:
 	arch.name = "TempleEntranceArch"
 	arch.position = pos
 	parent.add_child(arch)
-
 	var mat_red: StandardMaterial3D = _plaster_mat(Color(0.58, 0.22, 0.17, 1.0))
 	var mat_ochre: StandardMaterial3D = _plaster_mat(Color(0.76, 0.58, 0.24, 1.0))
-	# Two square pillars flanking the walkable lane (center opening 6.7m wide stays open!)
 	for side_z: float in [-3.9, 3.9]:
 		_add_box(arch, Vector3(1.1, 0.8, 1.1), Vector3(0.0, 0.4, side_z), _mat_stone)
 		_add_box(arch, Vector3(0.85, 3.8, 0.85), Vector3(0.0, 2.7, side_z), mat_red)
 		_add_box(arch, Vector3(0.95, 0.55, 0.95), Vector3(0.0, 2.4, side_z), mat_ochre, Vector3.ZERO, false)
 		_add_box(arch, Vector3(1.15, 0.45, 1.15), Vector3(0.0, 4.82, side_z), _mat_stone, Vector3.ZERO, false)
 		_add_col_box(arch, Vector3(1.15, 5.0, 1.15), Vector3(0.0, 2.5, side_z))
-
-	# Overhead lintel beam & carved shrine canopy (solid so camera stops at arch header)
 	_add_box(arch, Vector3(1.3, 0.75, 9.2), Vector3(0.0, 5.42, 0.0), _mat_stone, Vector3.ZERO, true, 0.0, true)
 	_add_box(arch, Vector3(1.5, 0.22, 9.5), Vector3(0.0, 5.9, 0.0), _mat_stone, Vector3.ZERO, false)
 	for nz: float in [-2.6, 0.0, 2.6]:
@@ -358,127 +751,86 @@ func _build_detailed_gopuram(parent: Node3D, pos: Vector3) -> void:
 	gop.name = "DetailedGopuram"
 	gop.position = pos
 	parent.add_child(gop)
-
 	var tier_cols: Array[Color] = [
-		Color(0.62, 0.56, 0.46, 1.0),
-		Color(0.58, 0.52, 0.44, 1.0),
-		Color(0.64, 0.44, 0.34, 1.0),
-		Color(0.66, 0.56, 0.36, 1.0),
-		Color(0.46, 0.54, 0.52, 1.0),
-		Color(0.66, 0.50, 0.34, 1.0),
+		Color(0.62, 0.56, 0.46, 1.0), Color(0.58, 0.52, 0.44, 1.0),
+		Color(0.64, 0.44, 0.34, 1.0), Color(0.66, 0.56, 0.36, 1.0),
+		Color(0.46, 0.54, 0.52, 1.0), Color(0.66, 0.50, 0.34, 1.0),
 		Color(0.70, 0.62, 0.46, 1.0),
 	]
-	# Granite base gateway — split colliders leave the 4.4 m central tunnel walkable into the courtyard!
 	_add_box(gop, Vector3(10.4, 7.4, 15.6), Vector3(0.0, 3.7, 0.0), _mat_stone)
 	_add_col_box(gop, Vector3(10.4, 7.4, 5.6), Vector3(0.0, 3.7, -5.0), Vector3.ZERO, "GopuramLeftWing")
 	_add_col_box(gop, Vector3(10.4, 7.4, 5.6), Vector3(0.0, 3.7, 5.0), Vector3.ZERO, "GopuramRightWing")
 	_add_col_box(gop, Vector3(10.4, 2.2, 4.6), Vector3(0.0, 6.3, 0.0), Vector3.ZERO, "GopuramArchHeader")
-
 	_add_box(gop, Vector3(11.0, 0.55, 16.4), Vector3(0.0, 7.65, 0.0), _mat_stone, Vector3.ZERO, false)
 	_add_box(gop, Vector3(10.6, 5.2, 4.4), Vector3(0.0, 2.6, 0.0), _mat_dark, Vector3.ZERO, false)
-	for pz: float in [-6.4, -3.4, 3.4, 6.4]:
-		_add_box(gop, Vector3(10.8, 7.0, 0.75), Vector3(0.0, 3.6, pz), _plaster_mat(Color(0.66, 0.58, 0.48, 1.0)), Vector3.ZERO, false, 160.0)
-
 	var y: float = 7.9
 	var w_list: Array[float] = [14.2, 12.6, 11.0, 9.5, 8.1, 6.8, 5.6]
 	var d_list: Array[float] = [9.2, 8.1, 7.0, 6.0, 5.1, 4.3, 3.5]
 	var h_list: Array[float] = [3.1, 2.8, 2.55, 2.3, 2.05, 1.85, 1.65]
 	for t: int in range(7):
-		var tmat: StandardMaterial3D = _plaster_mat(tier_cols[t])
-		_add_box(gop, Vector3(d_list[t], h_list[t], w_list[t]), Vector3(0.0, y + h_list[t] * 0.5, 0.0), tmat)
+		_add_box(gop, Vector3(d_list[t], h_list[t], w_list[t]), Vector3(0.0, y + h_list[t] * 0.5, 0.0), _plaster_mat(tier_cols[t]))
 		_add_box(gop, Vector3(d_list[t] + 0.55, 0.36, w_list[t] + 0.55), Vector3(0.0, y + h_list[t] + 0.16, 0.0), _mat_stone, Vector3.ZERO, false)
 		var niches: int = 5 if t < 4 else 3
 		for n_idx: int in range(niches):
 			var nz: float = lerpf(-w_list[t] * 0.36, w_list[t] * 0.36, float(n_idx) / float(maxi(1, niches - 1)))
-			_add_box(gop, Vector3(0.7, h_list[t] * 0.72, 0.95), Vector3(d_list[t] * 0.5 + 0.28, y + h_list[t] * 0.44, nz), _mat_stone, Vector3.ZERO, false, 150.0)
-			_add_box(gop, Vector3(0.78, 0.32, 1.1), Vector3(d_list[t] * 0.5 + 0.28, y + h_list[t] * 0.84, nz), _plaster_mat(Color(0.76, 0.58, 0.26, 1.0)), Vector3.ZERO, false, 130.0)
+			_add_box(gop, Vector3(0.7, h_list[t] * 0.72, 0.95), Vector3(d_list[t] * 0.5 + 0.28, y + h_list[t] * 0.44, nz), _mat_stone, Vector3.ZERO, false, 180.0)
 		y += h_list[t] + 0.34
-
 	_add_cyl(gop, 1.55, 1.55, 6.2, 12, Vector3(0.0, y + 0.65, 0.0), _mat_stone, Vector3(90.0, 0.0, 0.0))
 	for k: int in range(7):
-		var kz: float = lerpf(-2.4, 2.4, float(k) / 6.0)
-		_add_cyl(gop, 0.05, 0.22, 1.25, 6, Vector3(0.0, y + 2.55, kz), _mat_gold, Vector3.ZERO, false, 180.0)
+		_add_cyl(gop, 0.05, 0.22, 1.25, 6, Vector3(0.0, y + 2.55, lerpf(-2.4, 2.4, float(k) / 6.0)), _mat_gold, Vector3.ZERO, false, 240.0)
 
 
 func _build_tiled_house(parent: Node3D, pos: Vector3, yaw_deg: float, wall_col: Color, compound_col: Color) -> void:
 	var h: Node3D = Node3D.new()
-	h.position = pos
-	h.rotation_degrees.y = yaw_deg
+	h.position = pos; h.rotation_degrees.y = yaw_deg
 	parent.add_child(h)
-
 	var wmat: StandardMaterial3D = _plaster_mat(wall_col)
 	var cmat: StandardMaterial3D = _plaster_mat(compound_col)
-
-	# Compound wall with open front gate (solid walls & pillars)
 	_add_box(h, Vector3(4.2, 1.65, 0.32), Vector3(-3.3, 0.825, 5.4), cmat, Vector3.ZERO, true, 0.0, true)
 	_add_box(h, Vector3(4.2, 1.65, 0.32), Vector3(3.3, 0.825, 5.4), cmat, Vector3.ZERO, true, 0.0, true)
-	_add_box(h, Vector3(0.55, 2.05, 0.55), Vector3(-1.3, 1.025, 5.4), _mat_stone, Vector3.ZERO, false, 95.0, true)
-	_add_box(h, Vector3(0.55, 2.05, 0.55), Vector3(1.3, 1.025, 5.4), _mat_stone, Vector3.ZERO, false, 95.0, true)
+	_add_box(h, Vector3(0.55, 2.05, 0.55), Vector3(-1.3, 1.025, 5.4), _mat_stone, Vector3.ZERO, false, 110.0, true)
+	_add_box(h, Vector3(0.55, 2.05, 0.55), Vector3(1.3, 1.025, 5.4), _mat_stone, Vector3.ZERO, false, 110.0, true)
 	_add_box(h, Vector3(0.32, 1.5, 9.2), Vector3(-5.25, 0.75, 0.9), cmat, Vector3.ZERO, false, 0.0, true)
 	_add_box(h, Vector3(0.32, 1.5, 9.2), Vector3(5.25, 0.75, 0.9), cmat, Vector3.ZERO, false, 0.0, true)
-
-	# Solid house body & raised plinth
 	_add_box(h, Vector3(9.6, 0.45, 7.6), Vector3(0.0, 0.225, -0.4), _mat_stone, Vector3.ZERO, false)
 	_add_box(h, Vector3(9.2, 3.6, 6.2), Vector3(0.0, 2.25, -1.0), wmat, Vector3.ZERO, true, 0.0, true)
 	_add_box(h, Vector3(9.4, 0.42, 2.0), Vector3(0.0, 0.21, 3.0), _mat_sidewalk, Vector3.ZERO, false)
-	_add_box(h, Vector3(2.4, 0.22, 0.7), Vector3(0.0, 0.11, 4.25), _mat_stone, Vector3.ZERO, false, 80.0)
 	for px: float in [-4.0, -1.5, 1.5, 4.0]:
-		_add_box(h, Vector3(0.28, 3.0, 0.28), Vector3(px, 1.9, 3.7), _plaster_mat(Color(0.86, 0.80, 0.70, 1.0)), Vector3.ZERO, false, 95.0, true)
-
+		_add_box(h, Vector3(0.28, 3.0, 0.28), Vector3(px, 1.9, 3.7), _plaster_mat(Color(0.86, 0.80, 0.70, 1.0)), Vector3.ZERO, false, 110.0, true)
 	_add_box(h, Vector3(1.55, 2.35, 0.16), Vector3(0.0, 1.62, 2.15), _mat_wood, Vector3.ZERO, false)
-	_add_box(h, Vector3(1.22, 2.1, 0.12), Vector3(0.0, 1.58, 2.22), _flat_mat(Color(0.38, 0.22, 0.11, 1.0), 0.7), Vector3.ZERO, false, 85.0)
-
 	for wx: float in [-2.85, 2.85]:
 		_add_box(h, Vector3(1.45, 1.35, 0.14), Vector3(wx, 2.05, 2.15), _mat_dark, Vector3.ZERO, false)
-		_add_box(h, Vector3(1.62, 0.14, 0.48), Vector3(wx, 2.8, 2.32), _mat_stone, Vector3.ZERO, false, 90.0)
-		_add_box(h, Vector3(1.55, 0.08, 0.18), Vector3(wx, 2.05, 2.21), _mat_metal, Vector3.ZERO, false, 80.0)
-
+		_add_box(h, Vector3(1.62, 0.14, 0.48), Vector3(wx, 2.8, 2.32), _mat_stone, Vector3.ZERO, false, 100.0)
 	_add_box(h, Vector3(10.6, 0.22, 5.2), Vector3(0.0, 4.9, 1.35), _mat_tile_roof, Vector3(26.0, 0.0, 0.0))
 	_add_box(h, Vector3(10.6, 0.22, 4.9), Vector3(0.0, 4.9, -3.05), _mat_tile_roof, Vector3(-26.0, 0.0, 0.0))
-	_add_box(h, Vector3(10.7, 0.24, 0.42), Vector3(0.0, 5.95, -0.9), _plaster_mat(Color(0.56, 0.22, 0.15, 1.0)), Vector3.ZERO, false)
 
 
 func _build_modern_tn_house(parent: Node3D, pos: Vector3, yaw_deg: float, primary_col: Color, accent_col: Color, compound_col: Color) -> void:
 	var h: Node3D = Node3D.new()
-	h.position = pos
-	h.rotation_degrees.y = yaw_deg
+	h.position = pos; h.rotation_degrees.y = yaw_deg
 	parent.add_child(h)
-
 	var pmat: StandardMaterial3D = _plaster_mat(primary_col)
 	var amat: StandardMaterial3D = _plaster_mat(accent_col)
 	var cmat: StandardMaterial3D = _plaster_mat(compound_col)
 	var trim: StandardMaterial3D = _plaster_mat(Color(0.86, 0.84, 0.78, 1.0))
-
-	# Front compound wall + closed metal gate (all solid)
 	_add_box(h, Vector3(4.0, 1.85, 0.34), Vector3(-3.4, 0.925, 5.6), cmat, Vector3.ZERO, true, 0.0, true)
 	_add_box(h, Vector3(4.0, 1.85, 0.34), Vector3(3.4, 0.925, 5.6), cmat, Vector3.ZERO, true, 0.0, true)
-	_add_box(h, Vector3(0.6, 2.25, 0.6), Vector3(-1.3, 1.125, 5.6), trim, Vector3.ZERO, false, 95.0, true)
-	_add_box(h, Vector3(0.6, 2.25, 0.6), Vector3(1.3, 1.125, 5.6), trim, Vector3.ZERO, false, 95.0, true)
-	_add_box(h, Vector3(2.2, 1.5, 0.08), Vector3(0.0, 0.95, 5.6), _mat_metal, Vector3.ZERO, false, 85.0, true)
-
-	# Ground & first floor solid volumes (stops both player & camera SpringArm3D)
+	_add_box(h, Vector3(0.6, 2.25, 0.6), Vector3(-1.3, 1.125, 5.6), trim, Vector3.ZERO, false, 110.0, true)
+	_add_box(h, Vector3(0.6, 2.25, 0.6), Vector3(1.3, 1.125, 5.6), trim, Vector3.ZERO, false, 110.0, true)
+	_add_box(h, Vector3(2.2, 1.5, 0.08), Vector3(0.0, 0.95, 5.6), _mat_metal, Vector3.ZERO, false, 95.0, true)
 	_add_box(h, Vector3(9.8, 3.3, 7.6), Vector3(0.0, 1.65, -0.4), pmat, Vector3.ZERO, true, 0.0, true)
 	_add_box(h, Vector3(10.2, 0.32, 8.2), Vector3(0.0, 3.38, -0.1), trim, Vector3.ZERO, false)
 	_add_box(h, Vector3(9.8, 3.2, 6.2), Vector3(0.0, 5.1, -1.1), pmat, Vector3.ZERO, true, 0.0, true)
 	_add_box(h, Vector3(3.12, 6.7, 7.9), Vector3(-3.6, 3.35, -0.25), amat, Vector3.ZERO, true, 0.0, true)
-
 	_add_box(h, Vector3(10.4, 0.34, 8.4), Vector3(0.0, 6.82, 0.0), trim)
 	_add_box(h, Vector3(10.2, 0.85, 0.25), Vector3(0.0, 7.38, 3.95), trim, Vector3.ZERO, false)
-	_add_box(h, Vector3(3.4, 2.2, 3.0), Vector3(-2.6, 7.95, -2.0), trim, Vector3.ZERO, false)
-	for rx: float in [-4.4, 4.4]:
-		_add_box(h, Vector3(0.26, 0.85, 0.26), Vector3(rx, 7.35, 3.2), _mat_stone, Vector3.ZERO, false, 95.0)
-
 	_add_box(h, Vector3(6.4, 0.92, 0.22), Vector3(1.5, 3.98, 3.65), amat, Vector3.ZERO, false)
-	_add_box(h, Vector3(6.2, 0.08, 0.14), Vector3(1.5, 4.65, 3.65), _mat_metal, Vector3.ZERO, false, 85.0)
-	for rx: float in [-1.0, 0.0, 1.0, 2.0, 3.0, 4.0]:
-		_add_box(h, Vector3(0.06, 0.55, 0.06), Vector3(rx, 4.4, 3.65), _mat_metal, Vector3.ZERO, false, 75.0)
-
+	_add_box(h, Vector3(6.2, 0.08, 0.14), Vector3(1.5, 4.65, 3.65), _mat_metal, Vector3.ZERO, false, 90.0)
 	_add_box(h, Vector3(1.5, 2.35, 0.14), Vector3(1.2, 1.18, 3.45), _mat_wood, Vector3.ZERO, false)
 	_add_box(h, Vector3(1.3, 2.15, 0.14), Vector3(1.2, 4.62, 2.05), _mat_wood, Vector3.ZERO, false)
 	for wpos: Vector3 in [Vector3(3.4, 1.85, 3.45), Vector3(3.4, 5.1, 2.05), Vector3(-0.7, 1.85, 3.45), Vector3(-3.6, 5.1, 3.74)]:
 		_add_box(h, Vector3(1.4, 1.25, 0.14), wpos, _mat_dark, Vector3.ZERO, false)
-		_add_box(h, Vector3(1.68, 0.14, 0.52), wpos + Vector3(0.0, 0.72, 0.18), trim, Vector3.ZERO, false, 90.0)
-		_add_box(h, Vector3(1.36, 0.07, 0.08), wpos + Vector3(0.0, 0.0, 0.09), _mat_metal, Vector3.ZERO, false, 75.0)
+		_add_box(h, Vector3(1.68, 0.14, 0.52), wpos + Vector3(0.0, 0.72, 0.18), trim, Vector3.ZERO, false, 100.0)
 
 
 func _build_bus_stand(parent: Node3D, pos: Vector3) -> void:
@@ -486,36 +838,26 @@ func _build_bus_stand(parent: Node3D, pos: Vector3) -> void:
 	bs.name = "BusStand"
 	bs.position = pos
 	parent.add_child(bs)
-
-	# Solid concrete apron matching main road edge (top at y = 0.14)
 	_add_box(bs, Vector3(22.0, 0.14, 42.0), Vector3(2.0, 0.07, 0.0), _mat_sidewalk, Vector3.ZERO, false, 0.0, true)
-	# Canopy roof (solid so camera stops below roof)
 	_add_box(bs, Vector3(10.5, 0.42, 34.0), Vector3(0.5, 5.2, 0.0), _plaster_mat(Color(0.84, 0.80, 0.76, 1.0)), Vector3.ZERO, true, 0.0, true)
 	_add_box(bs, Vector3(4.2, 0.16, 34.4), Vector3(-5.6, 4.45, 0.0), _mat_awning, Vector3(0.0, 0.0, 14.0), false)
-	# Solid structural pillars (wide bays stay walkable inside shelter)
 	for pz: float in [-14.0, -7.0, 0.0, 7.0, 14.0]:
 		_add_box(bs, Vector3(0.45, 5.0, 0.45), Vector3(-3.8, 2.5, pz), _plaster_mat(Color(0.76, 0.72, 0.66, 1.0)), Vector3.ZERO, false, 0.0, true)
 		_add_box(bs, Vector3(0.45, 5.0, 0.45), Vector3(4.4, 2.5, pz), _plaster_mat(Color(0.76, 0.72, 0.66, 1.0)), Vector3.ZERO, false, 0.0, true)
-	# Solid back wall
 	_add_box(bs, Vector3(0.4, 4.2, 32.0), Vector3(5.2, 2.1, 0.0), _plaster_mat(Color(0.86, 0.80, 0.74, 1.0)), Vector3.ZERO, true, 0.0, true)
 	_add_sign_panel(bs, "sign_bus_stand.png", Vector2(7.8, 1.9), Vector3(-4.95, 6.25, -4.0), -90.0)
 
 
 func _build_shop_row(parent: Node3D, pos: Vector3, yaw_deg: float, signs: Array[String]) -> void:
 	var row: Node3D = Node3D.new()
-	row.position = pos
-	row.rotation_degrees.y = yaw_deg
+	row.position = pos; row.rotation_degrees.y = yaw_deg
 	parent.add_child(row)
-
-	var body_colors: Array[Color] = [
-		Color(0.86, 0.82, 0.74, 1.0),
-		Color(0.80, 0.74, 0.64, 1.0),
-	]
+	var body_colors: Array[Color] = [Color(0.86, 0.82, 0.74, 1.0), Color(0.80, 0.74, 0.64, 1.0)]
 	for i: int in range(signs.size()):
 		var sx: float = -4.2 + float(i) * 8.4
 		_add_box(row, Vector3(8.0, 4.2, 6.6), Vector3(sx, 2.1, -0.5), _plaster_mat(body_colors[i % body_colors.size()]), Vector3.ZERO, true, 0.0, true)
 		_add_box(row, Vector3(5.4, 2.75, 0.2), Vector3(sx, 1.55, 2.86), _mat_dark, Vector3.ZERO, false)
-		_add_box(row, Vector3(7.6, 0.26, 1.1), Vector3(sx, 0.13, 3.3), _mat_stone, Vector3.ZERO, false, 90.0)
+		_add_box(row, Vector3(7.6, 0.26, 1.1), Vector3(sx, 0.13, 3.3), _mat_stone, Vector3.ZERO, false, 95.0)
 		_add_box(row, Vector3(7.8, 0.1, 2.2), Vector3(sx, 3.15, 3.7), _mat_awning, Vector3(16.0, 0.0, 0.0), false)
 		for px: float in [sx - 3.4, sx + 3.4]:
 			_add_cyl(row, 0.05, 0.05, 2.9, 6, Vector3(px, 1.45, 4.5), _mat_metal, Vector3.ZERO, false, 85.0)
@@ -529,19 +871,15 @@ func _build_electric_poles_and_wires(parent: Node3D) -> void:
 	for z: float in [-42.0, -24.0, -6.0, 12.0, 30.0, 46.0]:
 		var wp: Vector3 = Vector3(-5.8, 0.0, z)
 		var ep: Vector3 = Vector3(5.8, 0.0, z)
-		west_xs.append(wp)
-		east_xs.append(ep)
+		west_xs.append(wp); east_xs.append(ep)
 		for p: Vector3 in [wp, ep]:
 			var side_sign: float = 1.0 if p.x < 0.0 else -1.0
-			_add_cyl(parent, 0.11, 0.18, 9.2, 6, p + Vector3(0.0, 4.6, 0.0), pole_mat, Vector3.ZERO, true, 0.0, true)
-			_add_box(parent, Vector3(1.8, 0.12, 0.12), p + Vector3(0.0, 8.6, 0.0), _mat_metal, Vector3.ZERO, false, 110.0)
-			_add_box(parent, Vector3(1.4, 0.08, 0.08), p + Vector3(side_sign * 0.65, 7.6, 0.0), _mat_metal, Vector3(0.0, 0.0, -side_sign * 14.0), false, 100.0)
-			_add_box(parent, Vector3(0.45, 0.16, 0.25), p + Vector3(side_sign * 1.3, 7.75, 0.0), _flat_mat(Color(0.75, 0.74, 0.70, 1.0), 0.5), Vector3.ZERO, false, 95.0)
-
+			_add_cyl(parent, 0.11, 0.18, 9.2, 6, p + Vector3(0.0, 4.6, 0.0), pole_mat, Vector3.ZERO, true, 160.0, true)
+			_add_box(parent, Vector3(1.8, 0.12, 0.12), p + Vector3(0.0, 8.6, 0.0), _mat_metal, Vector3.ZERO, false, 120.0)
+			_add_box(parent, Vector3(1.4, 0.08, 0.08), p + Vector3(side_sign * 0.65, 7.6, 0.0), _mat_metal, Vector3(0.0, 0.0, -side_sign * 14.0), false, 110.0)
 	var hm: Vector3 = Vector3(6.2, 0.0, -10.5)
 	_add_cyl(parent, 0.14, 0.28, 16.5, 8, hm + Vector3(0.0, 8.25, 0.0), _mat_metal, Vector3.ZERO, true, 0.0, true)
 	_add_cyl(parent, 1.1, 1.1, 0.22, 8, hm + Vector3(0.0, 16.5, 0.0), _mat_metal, Vector3.ZERO, false)
-
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i: int in range(west_xs.size() - 1):
@@ -556,29 +894,23 @@ func _build_electric_poles_and_wires(parent: Node3D) -> void:
 	wmi.mesh = st.commit()
 	wmi.material_override = _mat_wire
 	wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	wmi.visibility_range_end = 115.0
+	wmi.visibility_range_end = 125.0
 	parent.add_child(wmi)
 
 
 func _add_sag_wire(st: SurfaceTool, a: Vector3, b: Vector3, sag: float) -> void:
 	var segs: int = 6
-	var r: float = 0.025
-	var up: Vector3 = Vector3(0.0, r, 0.0)
+	var up: Vector3 = Vector3(0.0, 0.025, 0.0)
 	for s: int in range(segs):
 		var t0: float = float(s) / float(segs)
 		var t1: float = float(s + 1) / float(segs)
 		var p0: Vector3 = a.lerp(b, t0) - Vector3(0.0, sin(t0 * PI) * sag, 0.0)
 		var p1: Vector3 = a.lerp(b, t1) - Vector3(0.0, sin(t1 * PI) * sag, 0.0)
-		st.add_vertex(p0 - up)
-		st.add_vertex(p1 - up)
-		st.add_vertex(p1 + up)
-		st.add_vertex(p0 - up)
-		st.add_vertex(p1 + up)
-		st.add_vertex(p0 + up)
+		st.add_vertex(p0 - up); st.add_vertex(p1 - up); st.add_vertex(p1 + up)
+		st.add_vertex(p0 - up); st.add_vertex(p1 + up); st.add_vertex(p0 + up)
 
 
 func _build_street_vehicles(parent: Node3D) -> void:
-	# Green/cream town bus parked at Marudham Bus Stand bay (solid)
 	var bus: Node3D = Node3D.new()
 	bus.name = "TownBus"
 	bus.position = Vector3(9.4, 0.14, 1.5)
@@ -588,7 +920,6 @@ func _build_street_vehicles(parent: Node3D) -> void:
 	for wz: float in [-2.8, 2.8]:
 		_add_box(bus, Vector3(2.56, 0.76, 0.92), Vector3(0.0, 0.4, wz), _mat_dark, Vector3.ZERO, false)
 
-	# Auto-rickshaw parked along main road shoulder (solid)
 	var auto: Node3D = Node3D.new()
 	auto.name = "AutoRickshaw"
 	auto.position = Vector3(3.6, 0.04, -22.5)
@@ -596,49 +927,6 @@ func _build_street_vehicles(parent: Node3D) -> void:
 	parent.add_child(auto)
 	_add_box(auto, Vector3(1.3, 1.0, 2.4), Vector3(0.0, 0.7, 0.0), _flat_mat(Color(0.12, 0.12, 0.13, 1.0), 0.7), Vector3.ZERO, true, 0.0, true)
 	_add_box(auto, Vector3(1.26, 0.68, 2.15), Vector3(0.0, 1.52, -0.08), _flat_mat(Color(0.88, 0.70, 0.14, 1.0), 0.55), Vector3.ZERO, false)
-
-
-func _build_coconut_palms_lod(parent: Node3D) -> void:
-	var spots: Array[Vector3] = [
-		Vector3(-24.0, 0.0, -34.0), Vector3(-28.0, 0.0, -44.0),
-		Vector3(-22.0, 0.0, 4.0), Vector3(-26.0, 0.0, 22.0),
-		Vector3(-28.0, 0.0, -24.0), Vector3(-34.0, 0.0, 2.0),
-		Vector3(-39.0, 0.0, -34.0), Vector3(-42.0, 0.0, 10.0),
-		Vector3(24.0, 0.0, -24.0), Vector3(26.0, 0.0, -40.0),
-		Vector3(28.0, 0.0, 22.0), Vector3(26.0, 0.0, 38.0),
-		Vector3(33.0, 0.0, -14.0), Vector3(33.0, 0.0, 8.0),
-		Vector3(33.0, 0.0, 28.0), Vector3(33.0, 0.0, -32.0),
-		Vector3(-18.0, 0.0, -52.0), Vector3(14.0, 0.0, -50.0),
-	]
-
-	var trunk_mat: StandardMaterial3D = _flat_mat(Color(0.38, 0.30, 0.21, 1.0), 0.95)
-	var frond_mat: StandardMaterial3D = _flat_mat(Color.WHITE, 0.82)
-	frond_mat.vertex_color_use_as_albedo = true
-	frond_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	var trunk_lod0: ArrayMesh = _make_palm_trunk_mesh(true)
-	trunk_lod0.surface_set_material(0, trunk_mat)
-	var crown_lod0: ArrayMesh = _make_palm_crown_mesh(11, 2)
-	crown_lod0.surface_set_material(0, frond_mat)
-	var trunk_lod1: ArrayMesh = _make_palm_trunk_mesh(false)
-	trunk_lod1.surface_set_material(0, trunk_mat)
-	var crown_lod1: ArrayMesh = _make_palm_crown_mesh(5, 1)
-	crown_lod1.surface_set_material(0, frond_mat)
-
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = 608301
-	var tfs: Array[Transform3D] = []
-	for p: Vector3 in spots:
-		var b: Basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU))
-		var s: float = rng.randf_range(0.9, 1.25)
-		b = b.scaled(Vector3(s, s, s))
-		tfs.append(Transform3D(b, p))
-		_add_col_cyl(parent, 0.32 * s, 5.0, p + Vector3(0.0, 2.5, 0.0))
-
-	_spawn_mm(parent, "PalmsTrunkLOD0", trunk_lod0, tfs, true, 0.0, 70.0)
-	_spawn_mm(parent, "PalmsCrownLOD0", crown_lod0, tfs, false, 0.0, 70.0)
-	_spawn_mm(parent, "PalmsTrunkLOD1", trunk_lod1, tfs, false, 70.0, 280.0)
-	_spawn_mm(parent, "PalmsCrownLOD1", crown_lod1, tfs, false, 70.0, 280.0)
 
 
 func _make_palm_trunk_mesh(curved: bool) -> ArrayMesh:
@@ -659,12 +947,12 @@ func _make_palm_trunk_mesh(curved: bool) -> ArrayMesh:
 		for k: int in range(sides):
 			var a0: float = float(k) * TAU / float(sides)
 			var a1: float = float(k + 1) * TAU / float(sides)
-			var v00: Vector3 = c0 + Vector3(cos(a0) * r0, 0.0, sin(a0) * r0)
-			var v01: Vector3 = c0 + Vector3(cos(a1) * r0, 0.0, sin(a1) * r0)
-			var v10: Vector3 = c1 + Vector3(cos(a0) * r1, 0.0, sin(a0) * r1)
-			var v11: Vector3 = c1 + Vector3(cos(a1) * r1, 0.0, sin(a1) * r1)
-			st.add_vertex(v00); st.add_vertex(v01); st.add_vertex(v11)
-			st.add_vertex(v00); st.add_vertex(v11); st.add_vertex(v10)
+			st.add_vertex(c0 + Vector3(cos(a0) * r0, 0.0, sin(a0) * r0))
+			st.add_vertex(c0 + Vector3(cos(a1) * r0, 0.0, sin(a1) * r0))
+			st.add_vertex(c1 + Vector3(cos(a1) * r1, 0.0, sin(a1) * r1))
+			st.add_vertex(c0 + Vector3(cos(a0) * r0, 0.0, sin(a0) * r0))
+			st.add_vertex(c1 + Vector3(cos(a1) * r1, 0.0, sin(a1) * r1))
+			st.add_vertex(c1 + Vector3(cos(a0) * r1, 0.0, sin(a0) * r1))
 	st.generate_normals()
 	return st.commit()
 
@@ -673,37 +961,28 @@ func _make_palm_crown_mesh(fronds: int, segments: int) -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var top: Vector3 = Vector3(0.95 if segments > 1 else 0.35, 11.1, 0.0)
-	var col_base: Color = Color(0.14, 0.34, 0.14, 1.0)
-	var col_mid: Color = Color(0.20, 0.44, 0.16, 1.0)
-	var col_tip: Color = Color(0.28, 0.50, 0.18, 1.0)
+	var c0: Color = Color(0.14, 0.34, 0.14, 1.0)
+	var c1: Color = Color(0.20, 0.44, 0.16, 1.0)
+	var c2: Color = Color(0.28, 0.50, 0.18, 1.0)
 	for f: int in range(fronds):
 		var a: float = float(f) * TAU / float(fronds) + (0.2 if f % 2 == 0 else 0.0)
 		var dir: Vector3 = Vector3(cos(a), 0.0, sin(a))
 		var side: Vector3 = Vector3(-dir.z, 0.0, dir.x)
 		var droop: float = -0.35 if f % 3 == 0 else 0.15
 		if segments >= 2:
-			var p0: Vector3 = top
 			var p1l: Vector3 = top + dir * 1.8 + Vector3(0.0, 0.95 + droop, 0.0) + side * 0.52
 			var p1r: Vector3 = top + dir * 1.8 + Vector3(0.0, 0.95 + droop, 0.0) - side * 0.52
 			var p2l: Vector3 = top + dir * 3.4 + Vector3(0.0, 0.25 + droop, 0.0) + side * 0.34
 			var p2r: Vector3 = top + dir * 3.4 + Vector3(0.0, 0.25 + droop, 0.0) - side * 0.34
 			var tip: Vector3 = top + dir * 4.7 + Vector3(0.0, -1.35 + droop, 0.0)
-			st.set_color(col_base); st.add_vertex(p0)
-			st.set_color(col_mid); st.add_vertex(p1l)
-			st.set_color(col_mid); st.add_vertex(p1r)
-			st.set_color(col_mid); st.add_vertex(p1l)
-			st.set_color(col_mid); st.add_vertex(p2l)
-			st.set_color(col_mid); st.add_vertex(p1r)
-			st.set_color(col_mid); st.add_vertex(p1r)
-			st.set_color(col_mid); st.add_vertex(p2l)
-			st.set_color(col_mid); st.add_vertex(p2r)
-			st.set_color(col_mid); st.add_vertex(p2l)
-			st.set_color(col_tip); st.add_vertex(tip)
-			st.set_color(col_mid); st.add_vertex(p2r)
+			st.set_color(c0); st.add_vertex(top); st.set_color(c1); st.add_vertex(p1l); st.set_color(c1); st.add_vertex(p1r)
+			st.set_color(c1); st.add_vertex(p1l); st.set_color(c1); st.add_vertex(p2l); st.set_color(c1); st.add_vertex(p1r)
+			st.set_color(c1); st.add_vertex(p1r); st.set_color(c1); st.add_vertex(p2l); st.set_color(c1); st.add_vertex(p2r)
+			st.set_color(c1); st.add_vertex(p2l); st.set_color(c2); st.add_vertex(tip); st.set_color(c1); st.add_vertex(p2r)
 		else:
-			st.set_color(col_base); st.add_vertex(top)
-			st.set_color(col_mid); st.add_vertex(top + dir * 2.2 + Vector3(0.0, 0.6, 0.0) + side * 0.6)
-			st.set_color(col_tip); st.add_vertex(top + dir * 4.3 + Vector3(0.0, -0.9, 0.0))
+			st.set_color(c0); st.add_vertex(top)
+			st.set_color(c1); st.add_vertex(top + dir * 2.2 + Vector3(0.0, 0.6, 0.0) + side * 0.6)
+			st.set_color(c2); st.add_vertex(top + dir * 4.3 + Vector3(0.0, -0.9, 0.0))
 	st.generate_normals()
 	return st.commit()
 
@@ -724,26 +1003,20 @@ func _spawn_mm(parent: Node3D, node_name: String, mesh: Mesh, tfs: Array[Transfo
 	parent.add_child(mmi)
 
 
-func _build_shade_trees(parent: Node3D) -> void:
-	var spots: Array[Vector3] = [
-		Vector3(-24.0, 0.0, -7.5), Vector3(-34.0, 0.0, -21.0),
-		Vector3(-36.0, 0.0, -4.0), Vector3(14.0, 0.0, -18.5),
-		Vector3(24.0, 0.0, 42.0), Vector3(-26.0, 0.0, 38.0),
-	]
-	var trunk_mat: StandardMaterial3D = _flat_mat(Color(0.32, 0.24, 0.16, 1.0), 0.95)
-	var leaf_a: StandardMaterial3D = _flat_mat(Color(0.16, 0.34, 0.14, 1.0), 0.9)
-	var leaf_b: StandardMaterial3D = _flat_mat(Color(0.22, 0.42, 0.16, 1.0), 0.9)
-	for p: Vector3 in spots:
-		_add_cyl(parent, 0.28, 0.42, 4.2, 6, p + Vector3(0.0, 2.1, 0.0), trunk_mat, Vector3.ZERO, true, 0.0, true)
-		for offset: Vector3 in [Vector3(0.0, 5.4, 0.0), Vector3(1.8, 4.7, 0.9), Vector3(-1.7, 4.8, -0.8), Vector3(0.4, 4.9, -1.6)]:
-			var sm: SphereMesh = SphereMesh.new()
-			sm.radius = 2.6
-			sm.height = 3.4
-			sm.radial_segments = 8
-			sm.rings = 5
-			var mi: MeshInstance3D = MeshInstance3D.new()
-			mi.mesh = sm
-			mi.material_override = leaf_a if offset.x >= 0.0 else leaf_b
-			mi.position = p + offset
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			parent.add_child(mi)
+func _spawn_mm_colored(parent: Node3D, node_name: String, mesh: Mesh, mat: Material, tfs: Array[Transform3D], cols: Array[Color], cast_sh: bool, vr_begin: float, vr_end: float) -> void:
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = tfs.size()
+	for i: int in range(tfs.size()):
+		mm.set_instance_transform(i, tfs[i])
+		mm.set_instance_color(i, cols[i])
+	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_begin = vr_begin
+	mmi.visibility_range_end = vr_end
+	parent.add_child(mmi)
