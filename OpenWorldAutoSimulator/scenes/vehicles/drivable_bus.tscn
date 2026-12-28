@@ -1,0 +1,156 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicles/vehicle_controller.gd" id="1_vc"]
+
+[sub_resource type="BoxShape3D" id="Shape_Bus"]
+size = Vector3(2.45, 2.75, 8.8)
+
+[sub_resource type="StandardMaterial3D" id="Mat_BusGreen"]
+albedo_color = Color(0.14, 0.42, 0.24, 1)
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_BusCream"]
+albedo_color = Color(0.88, 0.85, 0.76, 1)
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="Mat_Glass"]
+albedo_color = Color(0.14, 0.22, 0.28, 1)
+roughness = 0.18
+metallic = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Mat_Tire"]
+albedo_color = Color(0.11, 0.11, 0.12, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_Headlight"]
+albedo_color = Color(1, 0.95, 0.78, 1)
+emission_enabled = true
+emission = Color(1, 0.94, 0.72, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Brake"]
+albedo_color = Color(0.55, 0.08, 0.08, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Body"]
+material = SubResource("Mat_BusGreen")
+size = Vector3(2.44, 2.45, 8.75)
+
+[sub_resource type="BoxMesh" id="Mesh_Band"]
+material = SubResource("Mat_BusCream")
+size = Vector3(2.48, 0.62, 8.8)
+
+[sub_resource type="BoxMesh" id="Mesh_Windows"]
+material = SubResource("Mat_Glass")
+size = Vector3(2.5, 0.78, 7.6)
+
+[sub_resource type="CylinderMesh" id="Mesh_Wheel"]
+material = SubResource("Mat_Tire")
+top_radius = 0.46
+bottom_radius = 0.46
+height = 0.3
+radial_segments = 10
+
+[sub_resource type="BoxMesh" id="Mesh_Lamp"]
+size = Vector3(0.38, 0.22, 0.1)
+
+[node name="DrivableBus" type="CharacterBody3D" groups=["drivable_vehicles"]]
+collision_layer = 2
+collision_mask = 3
+script = ExtResource("1_vc")
+vehicle_kind = "bus"
+display_name = "Bus"
+max_forward_speed = 14.5
+max_reverse_speed = 5.5
+accel_rate = 6.2
+brake_rate = 12.5
+max_turn_rate = 1.35
+exit_side_offset = 2.8
+interact_radius = 6.4
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+shape = SubResource("Shape_Bus")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Chassis" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.66, 0)
+mesh = SubResource("Mesh_Body")
+
+[node name="Band" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_Band")
+
+[node name="Windows" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, -0.15)
+cast_shadow = 0
+mesh = SubResource("Mesh_Windows")
+
+[node name="HeadlightL" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.82, 0.9, -4.4)
+cast_shadow = 0
+material_override = SubResource("Mat_Headlight")
+mesh = SubResource("Mesh_Lamp")
+
+[node name="HeadlightR" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, 0.9, -4.4)
+cast_shadow = 0
+material_override = SubResource("Mat_Headlight")
+mesh = SubResource("Mesh_Lamp")
+
+[node name="BrakeLightL" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.82, 0.9, 4.4)
+cast_shadow = 0
+material_override = SubResource("Mat_Brake")
+mesh = SubResource("Mesh_Lamp")
+
+[node name="BrakeLightR" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, 0.9, 4.4)
+cast_shadow = 0
+material_override = SubResource("Mat_Brake")
+mesh = SubResource("Mesh_Lamp")
+
+[node name="WheelFL" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.24, 0.46, -2.75)
+
+[node name="Tire" type="MeshInstance3D" parent="Visual/WheelFL"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_Wheel")
+
+[node name="WheelFR" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.24, 0.46, -2.75)
+
+[node name="Tire" type="MeshInstance3D" parent="Visual/WheelFR"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_Wheel")
+
+[node name="WheelRL" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.24, 0.46, 2.75)
+
+[node name="Tire" type="MeshInstance3D" parent="Visual/WheelRL"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_Wheel")
+
+[node name="WheelRR" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.24, 0.46, 2.75)
+
+[node name="Tire" type="MeshInstance3D" parent="Visual/WheelRR"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_Wheel")
+
+[node name="CameraRig" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
+transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0, 0, 0)
+collision_mask = 1
+spring_length = 11.2
+margin = 0.35
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
+fov = 68.0
+far = 950.0

@@ -358,37 +358,86 @@ func _build_whole_town() -> void:
 	_add_batch_col_box(Vector3(2.0, 6.0, MarudhamMapData.WORLD_HALF_Z * 2.0), Vector3(MarudhamMapData.WORLD_HALF_X, 3.0, 0.0))
 
 
+func _smooth_polyline(pts: PackedVector2Array, passes: int) -> PackedVector2Array:
+	if pts.size() < 3 or passes <= 0:
+		return pts
+	var cur: PackedVector2Array = pts
+	for _p: int in range(passes):
+		var nxt: PackedVector2Array = PackedVector2Array()
+		nxt.append(cur[0])
+		for i: int in range(cur.size() - 1):
+			var a: Vector2 = cur[i]
+			var b: Vector2 = cur[i + 1]
+			nxt.append(a.lerp(b, 0.25))
+			nxt.append(a.lerp(b, 0.75))
+		nxt.append(cur[cur.size() - 1])
+		cur = nxt
+	return cur
+
+
 func _build_all_roads(parent: Node3D) -> void:
-	# Combine every town road segment into ONE single SurfaceTool draw call!
+	# Smooth mitered continuous ribbons (zero gaps on outside bends, zero overlap wedges, uniform height!)
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for rd: Dictionary in _roads:
+	for r_idx: int in range(_roads.size()):
+		var rd: Dictionary = _roads[r_idx]
 		var w: float = float(rd["width"])
 		var hw: float = w * 0.5
-		var y: float = 0.065 if bool(rd["is_main"]) else 0.055
-		var pts: PackedVector2Array = rd["pts"] as PackedVector2Array
+		var y: float = (0.062 if bool(rd["is_main"]) else 0.058) + float(r_idx) * 0.00025
+		var raw_pts: PackedVector2Array = rd["pts"] as PackedVector2Array
+		var pts: PackedVector2Array = _smooth_polyline(raw_pts, 2 if raw_pts.size() >= 3 else 0)
+		if pts.size() < 2:
+			continue
+
+		var left_edge: Array[Vector3] = []
+		var right_edge: Array[Vector3] = []
+		var vs: Array[float] = []
 		var v_accum: float = 0.0
+		for i: int in range(pts.size()):
+			var p: Vector2 = pts[i]
+			if i > 0:
+				v_accum += p.distance_to(pts[i - 1])
+			vs.append(v_accum / 12.0)
+
+			var n_prev: Vector2 = Vector2.ZERO
+			var n_next: Vector2 = Vector2.ZERO
+			if i > 0:
+				var d0: Vector2 = (p - pts[i - 1]).normalized()
+				n_prev = Vector2(-d0.y, d0.x)
+			if i < pts.size() - 1:
+				var d1: Vector2 = (pts[i + 1] - p).normalized()
+				n_next = Vector2(-d1.y, d1.x)
+
+			var miter: Vector2
+			var scale: float = hw
+			if i == 0:
+				miter = n_next
+			elif i == pts.size() - 1:
+				miter = n_prev
+			else:
+				var avg: Vector2 = n_prev + n_next
+				if avg.length_squared() < 0.001:
+					miter = n_next
+				else:
+					miter = avg.normalized()
+					var dot_val: float = maxf(miter.dot(n_next), 0.55)
+					scale = minf(hw / dot_val, hw * 1.45)
+
+			var l2: Vector2 = p - miter * scale
+			var r2: Vector2 = p + miter * scale
+			left_edge.append(Vector3(l2.x, y, l2.y))
+			right_edge.append(Vector3(r2.x, y, r2.y))
+
 		for i: int in range(pts.size() - 1):
-			var a2: Vector2 = pts[i]
-			var b2: Vector2 = pts[i + 1]
-			var dir: Vector2 = b2 - a2
-			var seg_len: float = dir.length()
-			if seg_len < 0.1:
-				continue
-			var n: Vector2 = Vector2(-dir.y, dir.x) / seg_len * hw
-			var v0: float = v_accum / 12.0
-			var v1: float = (v_accum + seg_len) / 12.0
-			v_accum += seg_len
-
-			var p0: Vector3 = Vector3(a2.x - n.x, y, a2.y - n.y)
-			var p1: Vector3 = Vector3(a2.x + n.x, y, a2.y + n.y)
-			var p2: Vector3 = Vector3(b2.x + n.x, y, b2.y + n.y)
-			var p3: Vector3 = Vector3(b2.x - n.x, y, b2.y - n.y)
-
+			var p0: Vector3 = left_edge[i]
+			var p1: Vector3 = right_edge[i]
+			var p2: Vector3 = right_edge[i + 1]
+			var p3: Vector3 = left_edge[i + 1]
+			var v0: float = vs[i]
+			var v1: float = vs[i + 1]
 			st.set_normal(Vector3.UP); st.set_uv(Vector2(0.0, v0)); st.add_vertex(p0)
 			st.set_normal(Vector3.UP); st.set_uv(Vector2(1.0, v1)); st.add_vertex(p2)
 			st.set_normal(Vector3.UP); st.set_uv(Vector2(1.0, v0)); st.add_vertex(p1)
-
 			st.set_normal(Vector3.UP); st.set_uv(Vector2(0.0, v0)); st.add_vertex(p0)
 			st.set_normal(Vector3.UP); st.set_uv(Vector2(0.0, v1)); st.add_vertex(p3)
 			st.set_normal(Vector3.UP); st.set_uv(Vector2(1.0, v1)); st.add_vertex(p2)
@@ -441,31 +490,36 @@ func _build_all_ponds(parent: Node3D) -> void:
 	var bank_stone: StandardMaterial3D = _mat_stone.duplicate() as StandardMaterial3D
 	bank_stone.uv1_scale = Vector3(8.0, 0.6, 1.0)
 	var bund_mat: StandardMaterial3D = _flat_mat(Color(0.32, 0.36, 0.24, 1.0), 0.95)
-	# Water body raised slightly (top at y = 0.14) inside taller embankment walls so zero z-fighting from aerial view
-	var water_mat_deep: StandardMaterial3D = _flat_mat(Color(0.08, 0.25, 0.38, 1.0), 0.18, 0.16)
+	var water_mat_deep: StandardMaterial3D = _flat_mat(Color(0.08, 0.28, 0.42, 0.90), 0.16, 0.12)
+	water_mat_deep.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	for pd: Dictionary in MarudhamMapData.get_ponds():
 		var r: Rect2 = pd["rect"] as Rect2
 		var cx: float = r.position.x + r.size.x * 0.5
 		var cz: float = r.position.y + r.size.y * 0.5
 		var is_tank: bool = str(pd["style"]) == "tank"
-		# Water surface (thicker slab, bottom below ground, top at y = 0.14)
+		# Translucent water surface at y = 0.14 (swimmable — no invisible barrier wall!)
 		_add_box(parent, Vector3(r.size.x, 0.28, r.size.y), Vector3(cx, 0.0, cz), water_mat_deep, Vector3.ZERO, false)
 		var em_mat: Material = bank_stone if is_tank else bund_mat
-		var wall_h: float = 0.78 if is_tank else 0.58
-		var wall_t: float = 1.4 if is_tank else 2.6
-		# 4 visible embankment edges + tall invisible water-edge barrier colliders
+		var wall_h: float = 0.46 if is_tank else 0.34
+		var wall_t: float = 1.2 if is_tank else 2.2
+		# Low visual embankment edges (players walk/hop cleanly over into the pond to swim!)
 		_add_box(parent, Vector3(r.size.x + wall_t, wall_h, wall_t), Vector3(cx, wall_h * 0.5, r.position.y), em_mat, Vector3.ZERO, is_tank)
 		_add_box(parent, Vector3(r.size.x + wall_t, wall_h, wall_t), Vector3(cx, wall_h * 0.5, r.end.y), em_mat, Vector3.ZERO, is_tank)
-		_add_box(parent, Vector3(wall_t, wall_h, r.size.y + wall_t), Vector3(r.position.x, wall_h * 0.5, cz), em_mat, Vector3.ZERO, is_tank)
-		_add_box(parent, Vector3(wall_t, wall_h, r.size.y + wall_t), Vector3(r.end.x, wall_h * 0.5, cz), em_mat, Vector3.ZERO, is_tank)
-		_add_batch_col_box(Vector3(r.size.x + wall_t, 4.2, wall_t), Vector3(cx, 2.1, r.position.y))
-		_add_batch_col_box(Vector3(r.size.x + wall_t, 4.2, wall_t), Vector3(cx, 2.1, r.end.y))
-		_add_batch_col_box(Vector3(wall_t, 4.2, r.size.y + wall_t), Vector3(r.position.x, 2.1, cz))
-		_add_batch_col_box(Vector3(wall_t, 4.2, r.size.y + wall_t), Vector3(r.end.x, 2.1, cz))
 		if is_tank:
-			# Corner granite pillars on main town tank
+			# West bank split cleanly for wide walkable Tamil Nadu bathing steps (ghat entrance, z=88..102)
+			_add_box(parent, Vector3(wall_t, wall_h, 16.0), Vector3(r.position.x, wall_h * 0.5, r.position.y + 8.0), em_mat, Vector3.ZERO, true)
+			_add_box(parent, Vector3(wall_t, wall_h, 16.0), Vector3(r.position.x, wall_h * 0.5, r.end.y - 8.0), em_mat, Vector3.ZERO, true)
+			# Decorative granite steps descending smoothly into Pond 1 water
+			for st_i: int in range(4):
+				var sx: float = r.position.x - 0.6 + float(st_i) * 1.15
+				var sy: float = 0.08 - float(st_i) * 0.06
+				_add_box(parent, Vector3(1.2, 0.14, 14.0), Vector3(sx, sy, cz), _mat_stone, Vector3.ZERO, false)
+		else:
+			_add_box(parent, Vector3(wall_t, wall_h, r.size.y + wall_t), Vector3(r.position.x, wall_h * 0.5, cz), em_mat, Vector3.ZERO, false)
+		_add_box(parent, Vector3(wall_t, wall_h, r.size.y + wall_t), Vector3(r.end.x, wall_h * 0.5, cz), em_mat, Vector3.ZERO, is_tank)
+		if is_tank:
 			for corner: Vector2 in [r.position, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), r.end]:
-				_add_box(parent, Vector3(1.8, 1.35, 1.8), Vector3(corner.x, 0.675, corner.y), _mat_stone, Vector3.ZERO, false, 180.0)
+				_add_box(parent, Vector3(1.8, 1.15, 1.8), Vector3(corner.x, 0.575, corner.y), _mat_stone, Vector3.ZERO, false, 180.0)
 
 
 func _build_grand_temple_compound(parent: Node3D) -> void:
@@ -912,23 +966,9 @@ func _add_sag_wire(st: SurfaceTool, a: Vector3, b: Vector3, sag: float) -> void:
 		st.add_vertex(p0 - up); st.add_vertex(p1 + up); st.add_vertex(p0 + up)
 
 
-func _build_street_vehicles(parent: Node3D) -> void:
-	var bus: Node3D = Node3D.new()
-	bus.name = "TownBus"
-	bus.position = Vector3(9.4, 0.14, 1.5)
-	parent.add_child(bus)
-	_add_box(bus, Vector3(2.45, 2.55, 8.8), Vector3(0.0, 1.7, 0.0), _flat_mat(Color(0.14, 0.42, 0.24, 1.0), 0.55), Vector3.ZERO, true, 0.0, true)
-	_add_box(bus, Vector3(2.5, 0.62, 8.84), Vector3(0.0, 2.25, 0.0), _flat_mat(Color(0.86, 0.84, 0.74, 1.0), 0.6), Vector3.ZERO, false)
-	for wz: float in [-2.8, 2.8]:
-		_add_box(bus, Vector3(2.56, 0.76, 0.92), Vector3(0.0, 0.4, wz), _mat_dark, Vector3.ZERO, false)
-
-	var auto: Node3D = Node3D.new()
-	auto.name = "AutoRickshaw"
-	auto.position = Vector3(9.5, 0.14, -10.0)
-	auto.rotation_degrees.y = 180.0
-	parent.add_child(auto)
-	_add_box(auto, Vector3(1.3, 1.0, 2.4), Vector3(0.0, 0.7, 0.0), _flat_mat(Color(0.12, 0.12, 0.13, 1.0), 0.7), Vector3.ZERO, true, 0.0, true)
-	_add_box(auto, Vector3(1.26, 0.68, 2.15), Vector3(0.0, 1.52, -0.08), _flat_mat(Color(0.88, 0.70, 0.14, 1.0), 0.55), Vector3.ZERO, false)
+func _build_street_vehicles(_parent: Node3D) -> void:
+	# Bus and Auto-rickshaw are now real enterable/drivable CharacterBody3D scenes in marudham_playable.tscn.
+	pass
 
 
 func _make_palm_trunk_mesh(curved: bool) -> ArrayMesh:

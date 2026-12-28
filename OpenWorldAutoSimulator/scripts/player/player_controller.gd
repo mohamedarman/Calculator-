@@ -12,16 +12,48 @@ extends CharacterBody3D
 @onready var visual: Node3D = $Visual
 @onready var camera_rig: Node3D = $CameraRig
 
+@export var swim_speed: float = 4.2
+@export var swim_sprint_speed: float = 6.2
+
 var _gravity: float = 9.8
 var _controls_enabled: bool = true
 var _touch_move_input: Vector2 = Vector2.ZERO
 var _touch_sprint_held: bool = false
 var _jump_queued: bool = false
+var _swimming: bool = false
+var _swim_time: float = 0.0
+var _ripple_ring: MeshInstance3D = null
 
 
 func _ready() -> void:
 	_gravity = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 	floor_snap_length = 0.25
+	_build_ripple_ring()
+
+
+func _build_ripple_ring() -> void:
+	var tm: TorusMesh = TorusMesh.new()
+	tm.inner_radius = 0.42
+	tm.outer_radius = 0.56
+	tm.rings = 16
+	tm.ring_segments = 6
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.90, 0.96, 1.0, 0.62)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.2
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ripple_ring = MeshInstance3D.new()
+	_ripple_ring.name = "SwimRipple"
+	_ripple_ring.mesh = tm
+	_ripple_ring.material_override = mat
+	_ripple_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ripple_ring.visible = false
+	_ripple_ring.scale = Vector3(1.0, 0.12, 1.0)
+	add_child(_ripple_ring)
+
+
+func is_swimming() -> bool:
+	return _swimming
 
 
 func set_move_input(input_vec: Vector2) -> void:
@@ -51,11 +83,8 @@ func get_camera_rig() -> Node3D:
 
 
 func _physics_process(delta: float) -> void:
-	if not is_on_floor():
-		velocity.y -= _gravity * delta
-	elif _controls_enabled and (Input.is_action_just_pressed("jump") or _jump_queued):
-		velocity.y = jump_velocity
-	_jump_queued = false
+	var in_pond: bool = MarudhamMapData.is_point_in_pond(Vector2(global_position.x, global_position.z))
+	_swimming = in_pond and global_position.y <= MarudhamMapData.WATER_SURFACE_Y + 0.22
 
 	var raw_input: Vector2 = Vector2.ZERO
 	var sprinting: bool = false
@@ -68,18 +97,51 @@ func _physics_process(delta: float) -> void:
 	var cam_basis: Basis = camera_rig.get_yaw_basis()
 	var move_dir: Vector3 = (cam_basis * Vector3(raw_input.x, 0.0, raw_input.y)).normalized()
 
-	var target_speed: float = run_speed if sprinting else walk_speed
-	var target_vel_xz: Vector3 = move_dir * target_speed
-	var rate: float = acceleration if move_dir.length_squared() > 0.001 else deceleration
+	if _swimming:
+		_swim_time += delta
+		var target_spd: float = swim_sprint_speed if sprinting else swim_speed
+		var target_vel_xz: Vector3 = move_dir * target_spd
+		velocity.x = move_toward(velocity.x, target_vel_xz.x, 12.0 * delta)
+		velocity.z = move_toward(velocity.z, target_vel_xz.z, 12.0 * delta)
+		if _controls_enabled and (Input.is_action_just_pressed("jump") or _jump_queued):
+			velocity.y = jump_velocity * 1.05
+			_swimming = false
+		else:
+			velocity.y = move_toward(velocity.y, 0.0, 14.0 * delta)
+		_jump_queued = false
+		move_and_slide()
+		var bob: float = sin(_swim_time * 3.2) * 0.045
+		var is_moving: bool = move_dir.length_squared() > 0.01
+		var target_vis_y: float = (-0.88 if is_moving else -1.08) + bob
+		visual.position.y = lerpf(visual.position.y, target_vis_y, 8.0 * delta)
+		if _ripple_ring != null:
+			_ripple_ring.visible = true
+			var pulse: float = 1.0 + fmod(_swim_time * 0.9, 1.0) * (1.25 if is_moving else 0.7)
+			_ripple_ring.scale = Vector3(pulse, 0.12, pulse)
+			_ripple_ring.global_position = Vector3(global_position.x, MarudhamMapData.WATER_SURFACE_Y + 0.02, global_position.z)
+	else:
+		if not is_on_floor():
+			velocity.y -= _gravity * delta
+		elif _controls_enabled and (Input.is_action_just_pressed("jump") or _jump_queued):
+			velocity.y = jump_velocity
+		_jump_queued = false
 
-	velocity.x = move_toward(velocity.x, target_vel_xz.x, rate * delta)
-	velocity.z = move_toward(velocity.z, target_vel_xz.z, rate * delta)
+		var target_speed: float = run_speed if sprinting else walk_speed
+		var target_vel_xz: Vector3 = move_dir * target_speed
+		var rate: float = acceleration if move_dir.length_squared() > 0.001 else deceleration
 
-	var was_on_floor: bool = is_on_floor()
-	move_and_slide()
+		velocity.x = move_toward(velocity.x, target_vel_xz.x, rate * delta)
+		velocity.z = move_toward(velocity.z, target_vel_xz.z, rate * delta)
 
-	if was_on_floor and move_dir.length_squared() > 0.001:
-		_try_step_up(move_dir)
+		var was_on_floor: bool = is_on_floor()
+		move_and_slide()
+
+		if was_on_floor and move_dir.length_squared() > 0.001:
+			_try_step_up(move_dir)
+
+		visual.position.y = lerpf(visual.position.y, 0.0, 12.0 * delta)
+		if _ripple_ring != null:
+			_ripple_ring.visible = false
 
 	if move_dir.length_squared() > 0.001:
 		var target_yaw: float = atan2(-move_dir.x, -move_dir.z)

@@ -129,22 +129,38 @@ func bind_targets(player_node: Node, sun_node: DirectionalLight3D) -> void:
 	_update_fps_buttons()
 
 
-func set_nearby_vehicle(veh: Node3D) -> void:
-	_nearby_vehicle = veh
-	if _active_vehicle == null and not _map_open and veh != null:
-		var vkind: String = str(veh.get("vehicle_kind"))
-		btn_enter_vehicle.text = "ENTER CAR" if vkind == "car" else "RIDE BIKE"
+func _enter_label_for(kind: String) -> String:
+	match kind:
+		"bike": return "RIDE BIKE"
+		"bus": return "ENTER BUS"
+		"auto": return "ENTER AUTO"
+		_: return "ENTER CAR"
+
+
+func _exit_label_for(kind: String) -> String:
+	match kind:
+		"bike": return "EXIT BIKE"
+		"bus": return "EXIT BUS"
+		"auto": return "EXIT AUTO"
+		_: return "EXIT CAR"
+
+
+func set_nearby_vehicle(veh: Node3D, kind_hint: String = "") -> void:
+	_nearby_vehicle = veh if (veh != null and is_instance_valid(veh)) else null
+	if _active_vehicle == null and not _map_open and _nearby_vehicle != null:
+		var vkind: String = kind_hint if kind_hint != "" else str(_nearby_vehicle.get("vehicle_kind"))
+		btn_enter_vehicle.text = _enter_label_for(vkind)
 		btn_enter_vehicle.visible = true
 	else:
 		btn_enter_vehicle.visible = false
 
 
 func set_active_vehicle(veh: Node3D) -> void:
-	_active_vehicle = veh
+	_active_vehicle = veh if (veh != null and is_instance_valid(veh)) else null
 	_clear_all_touch_states()
-	if veh != null:
-		var vkind: String = str(veh.get("vehicle_kind"))
-		btn_exit_vehicle.text = "EXIT CAR" if vkind == "car" else "EXIT BIKE"
+	if _active_vehicle != null:
+		var vkind: String = str(_active_vehicle.get("vehicle_kind"))
+		btn_exit_vehicle.text = _exit_label_for(vkind)
 	_apply_mode_ui()
 
 
@@ -204,19 +220,23 @@ func _process(delta: float) -> void:
 		fps_label.text = "MARUDHAM  |  FPS: %d / %s" % [fps, cap_txt]
 		_fps_accum = 0.0
 
-	if _active_vehicle != null:
+	if _active_vehicle != null and is_instance_valid(_active_vehicle):
 		var vpos: Vector3 = _active_vehicle.global_position
 		var vyaw: float = _active_vehicle.rotation.y
 		minimap.call("update_player", vpos, vyaw)
 		district_label.text = MarudhamMapData.get_district_name(vpos)
 		var kmh: int = int(_active_vehicle.call("get_speed_kmh"))
-		var kind_lbl: String = "CAR" if str(_active_vehicle.get("vehicle_kind")) == "car" else "BIKE"
+		var kind_lbl: String = str(_active_vehicle.get("vehicle_kind")).to_upper()
 		speed_label.text = "%d km/h · %s" % [kmh, kind_lbl]
-	elif _player != null:
+	elif _player != null and is_instance_valid(_player):
 		var ppos: Vector3 = (_player as Node3D).global_position
 		var yaw: float = _camera_rig.rotation.y if _camera_rig != null else 0.0
 		minimap.call("update_player", ppos, yaw)
-		district_label.text = MarudhamMapData.get_district_name(ppos)
+		var dname: String = MarudhamMapData.get_district_name(ppos)
+		if _player.has_method("is_swimming") and bool(_player.call("is_swimming")):
+			district_label.text = "Swimming · " + dname
+		else:
+			district_label.text = dname
 
 	if _active_vehicle == null:
 		if _run_finger_id == -1 and Input.is_action_pressed("sprint") and not _run_toggled:

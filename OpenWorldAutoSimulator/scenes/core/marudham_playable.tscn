@@ -6,7 +6,9 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/touch_controls.tscn" id="4_hud"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/drivable_car.tscn" id="5_car"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/drivable_bike.tscn" id="6_bike"]
-[ext_resource type="Script" path="res://scripts/ai/traffic_manager.gd" id="7_traffic"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/drivable_bus.tscn" id="7_bus"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/drivable_auto.tscn" id="8_auto"]
+[ext_resource type="Script" path="res://scripts/ai/traffic_manager.gd" id="9_traffic"]
 
 [node name="MarudhamPlayable" type="Node3D"]
 script = ExtResource("1_run")
@@ -21,8 +23,14 @@ transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 2.6, 0.08, -19.2)
 [node name="DrivableBike" parent="." instance=ExtResource("6_bike")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 0.08, -11.5)
 
+[node name="DrivableBus" parent="." instance=ExtResource("7_bus")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 2.4, 0.08, 14.0)
+
+[node name="DrivableAuto" parent="." instance=ExtResource("8_auto")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 0.08, 1.0)
+
 [node name="TrafficManager" type="Node3D" parent="."]
-script = ExtResource("7_traffic")
+script = ExtResource("9_traffic")
 
 [node name="OverviewCamera" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 445, 455)

@@ -1,9 +1,9 @@
 extends CharacterBody3D
-## Shared arcade CharacterBody3D controller for the drivable car and commuter bike.
-## Uses floor snapping + smooth bicycle steering + banking lean (for bike) + SpringArm3D follow cam
-## for rock-solid, flip-free stability and 30 FPS performance on 4 GB RAM Android.
+## Shared arcade CharacterBody3D controller for every drivable vehicle (car, bike, bus, auto).
+## Includes defensive null/validity checks to prevent enter/exit crashes on Android,
+## floor snapping, curb step-up, safe wall-clear exit probe, and SpringArm3D follow cam.
 
-@export var vehicle_kind: String = "car" # "car" or "bike"
+@export var vehicle_kind: String = "car" # "car", "bike", "bus", "auto"
 @export var display_name: String = "Car"
 @export var max_forward_speed: float = 19.0
 @export var max_reverse_speed: float = 7.5
@@ -13,7 +13,7 @@ extends CharacterBody3D
 @export var max_turn_rate: float = 2.1
 @export var max_lean_deg: float = 0.0
 @export var exit_side_offset: float = 2.1
-@export var interact_radius: float = 5.2
+@export var interact_radius: float = 5.4
 
 @onready var visual: Node3D = $Visual
 @onready var cam_rig: Node3D = $CameraRig
@@ -28,8 +28,8 @@ var _wheels_steer: Array[Node3D] = []
 var _gravity: float = 16.0
 var _speed: float = 0.0
 var _occupied: bool = false
-var _throttle_touch: float = 0.0 # 1 = gas, -1 = brake/reverse
-var _steer_touch: float = 0.0 # -1 = left, 1 = right
+var _throttle_touch: float = 0.0
+var _steer_touch: float = 0.0
 var _wheel_spin_angle: float = 0.0
 var _mat_brake_off: StandardMaterial3D
 var _mat_brake_on: StandardMaterial3D
@@ -37,14 +37,17 @@ var _mat_brake_on: StandardMaterial3D
 
 func _ready() -> void:
 	floor_snap_length = 0.35
-	spring_arm.add_excluded_object(get_rid())
-	follow_camera.current = false
-	for w_name: String in ["WheelFL", "WheelFR", "WheelRL", "WheelRR", "WheelF", "WheelR"]:
-		var n: Node3D = visual.get_node_or_null(w_name) as Node3D
-		if n != null:
-			_wheels_spin.append(n)
-			if w_name == "WheelFL" or w_name == "WheelFR" or w_name == "WheelF":
-				_wheels_steer.append(n)
+	if spring_arm != null:
+		spring_arm.add_excluded_object(get_rid())
+	if follow_camera != null:
+		follow_camera.current = false
+	if visual != null:
+		for w_name: String in ["WheelFL", "WheelFR", "WheelRL", "WheelRR", "WheelF", "WheelR"]:
+			var n: Node3D = visual.get_node_or_null(w_name) as Node3D
+			if n != null:
+				_wheels_spin.append(n)
+				if w_name == "WheelFL" or w_name == "WheelFR" or w_name == "WheelF":
+					_wheels_steer.append(n)
 	if rider_mesh != null:
 		rider_mesh.visible = false
 	_mat_brake_off = StandardMaterial3D.new()
@@ -55,6 +58,20 @@ func _ready() -> void:
 	_mat_brake_on.emission = Color(1.0, 0.18, 0.12, 1.0)
 	_mat_brake_on.emission_energy_multiplier = 2.0
 	_set_brake_lights(false)
+
+
+func set_body_color(col: Color) -> void:
+	if visual == null:
+		return
+	var target: MeshInstance3D = visual.get_node_or_null("Chassis") as MeshInstance3D
+	if target == null:
+		target = visual.get_node_or_null("Tank") as MeshInstance3D
+	if target != null:
+		var m: StandardMaterial3D = StandardMaterial3D.new()
+		m.albedo_color = col
+		m.roughness = 0.36
+		m.metallic = 0.25
+		target.material_override = m
 
 
 func is_occupied() -> bool:
@@ -82,7 +99,8 @@ func enter_vehicle() -> void:
 	_occupied = true
 	_throttle_touch = 0.0
 	_steer_touch = 0.0
-	follow_camera.current = true
+	if follow_camera != null and is_inside_tree():
+		follow_camera.current = true
 	if rider_mesh != null:
 		rider_mesh.visible = true
 
@@ -91,7 +109,8 @@ func exit_vehicle() -> Vector3:
 	_occupied = false
 	_throttle_touch = 0.0
 	_steer_touch = 0.0
-	follow_camera.current = false
+	if follow_camera != null:
+		follow_camera.current = false
 	if rider_mesh != null:
 		rider_mesh.visible = false
 	return _find_safe_exit_pos()
@@ -106,18 +125,19 @@ func _find_safe_exit_pos() -> Vector3:
 		global_position + back * (exit_side_offset + 1.4),
 		global_position - back * (exit_side_offset + 1.4),
 	]
-	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var cap: CapsuleShape3D = CapsuleShape3D.new()
-	cap.radius = 0.42
-	cap.height = 1.75
-	for cand: Vector3 in candidates:
-		var q: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
-		q.shape = cap
-		q.collision_mask = 1
-		q.transform = Transform3D(Basis.IDENTITY, Vector3(cand.x, cand.y + 1.05, cand.z))
-		if space.intersect_shape(q, 1).is_empty():
-			return Vector3(cand.x, maxf(cand.y, 0.14), cand.z)
-	return Vector3(global_position.x, global_position.y + 0.3, global_position.z)
+	if is_inside_tree() and get_world_3d() != null:
+		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		var cap: CapsuleShape3D = CapsuleShape3D.new()
+		cap.radius = 0.42
+		cap.height = 1.75
+		for cand: Vector3 in candidates:
+			var q: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+			q.shape = cap
+			q.collision_mask = 1
+			q.transform = Transform3D(Basis.IDENTITY, Vector3(cand.x, cand.y + 1.05, cand.z))
+			if space.intersect_shape(q, 1).is_empty():
+				return Vector3(cand.x, maxf(cand.y, 0.14), cand.z)
+	return Vector3(global_position.x - right.x * exit_side_offset, maxf(global_position.y, 0.25), global_position.z - right.z * exit_side_offset)
 
 
 func _set_brake_lights(on: bool) -> void:
@@ -129,6 +149,8 @@ func _set_brake_lights(on: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not is_inside_tree():
+		return
 	var throttle: float = 0.0
 	var steer: float = 0.0
 	if _occupied:
@@ -137,25 +159,29 @@ func _physics_process(delta: float) -> void:
 		throttle = kb_t if absf(kb_t) > 0.01 else _throttle_touch
 		steer = kb_s if absf(kb_s) > 0.01 else _steer_touch
 
+	# Gently resist driving through deep pond water while keeping controls safe & crash-free
+	var in_pond: bool = MarudhamMapData.is_point_in_pond(Vector2(global_position.x, global_position.z))
+	var eff_max_fwd: float = max_forward_speed * (0.42 if in_pond else 1.0)
+	var eff_max_rev: float = max_reverse_speed * (0.45 if in_pond else 1.0)
+
 	var braking: bool = false
 	if throttle > 0.05:
 		if _speed < -0.2:
 			_speed = move_toward(_speed, 0.0, brake_rate * delta)
 			braking = true
 		else:
-			_speed = move_toward(_speed, max_forward_speed * throttle, accel_rate * delta)
+			_speed = move_toward(_speed, eff_max_fwd * throttle, accel_rate * delta)
 	elif throttle < -0.05:
 		if _speed > 0.2:
 			_speed = move_toward(_speed, 0.0, brake_rate * delta)
 			braking = true
 		else:
-			_speed = move_toward(_speed, -max_reverse_speed * absf(throttle), (accel_rate * 0.72) * delta)
+			_speed = move_toward(_speed, -eff_max_rev * absf(throttle), (accel_rate * 0.72) * delta)
 	else:
 		_speed = move_toward(_speed, 0.0, coast_decel * delta)
 
 	_set_brake_lights(braking or (_occupied and throttle < -0.05))
 
-	# Smooth bicycle turning scaled by speed
 	var abs_spd: float = absf(_speed)
 	if abs_spd > 0.15 and absf(steer) > 0.01:
 		var speed_factor: float = clampf(abs_spd / 4.5, 0.25, 1.0)
@@ -174,7 +200,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if abs_spd > 0.2 and is_on_floor():
 		_try_curb_step_up(fwd * (1.0 if _speed >= 0.0 else -1.0))
-	# Dampen internal speed only when blocked by a genuine wall (not a low road lip or curb)
+
 	if get_slide_collision_count() > 0:
 		for i: int in range(get_slide_collision_count()):
 			var col: KinematicCollision3D = get_slide_collision(i)
@@ -185,7 +211,6 @@ func _physics_process(delta: float) -> void:
 					_speed *= 0.35
 				break
 
-	# Visual feedback: wheel spin, front wheel steer angle, and bike lean / subtle car pitch
 	_wheel_spin_angle -= _speed * delta * 2.8
 	var steer_vis_deg: float = -steer * 26.0
 	for w: Node3D in _wheels_spin:
@@ -195,13 +220,14 @@ func _physics_process(delta: float) -> void:
 	for sw: Node3D in _wheels_steer:
 		sw.rotation_degrees.y = lerpf(sw.rotation_degrees.y, steer_vis_deg, 10.0 * delta)
 
-	if max_lean_deg > 0.1:
-		var speed_frac: float = clampf(abs_spd / 9.0, 0.0, 1.0)
-		var target_roll: float = -steer * speed_frac * deg_to_rad(max_lean_deg)
-		visual.rotation.z = lerp_angle(visual.rotation.z, target_roll, 9.0 * delta)
-	else:
-		var target_pitch: float = clampf(throttle * -0.025, -0.03, 0.03)
-		visual.rotation.x = lerpf(visual.rotation.x, target_pitch, 6.0 * delta)
+	if visual != null:
+		if max_lean_deg > 0.1:
+			var speed_frac: float = clampf(abs_spd / 9.0, 0.0, 1.0)
+			var target_roll: float = -steer * speed_frac * deg_to_rad(max_lean_deg)
+			visual.rotation.z = lerp_angle(visual.rotation.z, target_roll, 9.0 * delta)
+		else:
+			var target_pitch: float = clampf(throttle * -0.025, -0.03, 0.03)
+			visual.rotation.x = lerpf(visual.rotation.x, target_pitch, 6.0 * delta)
 
 
 func _try_curb_step_up(move_dir: Vector3) -> void:
@@ -214,7 +240,7 @@ func _try_curb_step_up(move_dir: Vector3) -> void:
 			break
 	if not hit_curb:
 		return
-	var max_h: float = 0.18
+	var max_h: float = 0.22
 	var up_vec: Vector3 = Vector3(0.0, max_h, 0.0)
 	if test_move(global_transform, up_vec):
 		return

@@ -46,6 +46,9 @@ func force_state_for_preview(state_name: String, seek_time: float = 0.0) -> void
 
 
 func _choose_state() -> String:
+	if _body.has_method("is_swimming") and bool(_body.call("is_swimming")):
+		var sw_spd: float = Vector2(_body.velocity.x, _body.velocity.z).length()
+		return "swim" if sw_spd >= 0.3 else "swim_idle"
 	if not _body.is_on_floor():
 		return "jump"
 	var h_speed: float = Vector2(_body.velocity.x, _body.velocity.z).length()
@@ -78,6 +81,8 @@ func _build_animations() -> void:
 	lib.add_animation("walk", _make_walk_anim())
 	lib.add_animation("run", _make_run_anim())
 	lib.add_animation("jump", _make_jump_anim())
+	lib.add_animation("swim_idle", _make_swim_idle_anim())
+	lib.add_animation("swim", _make_swim_anim())
 	if anim_player.has_animation_library(""):
 		anim_player.remove_animation_library("")
 	anim_player.add_animation_library("", lib)
@@ -312,5 +317,114 @@ func _make_jump_anim() -> Animation:
 		Vector3(44.0, 0.0, 24.0),
 		Vector3(68.0, 0.0, 28.0),
 		Vector3(38.0, 0.0, 22.0),
+	])
+	return anim
+
+
+func _make_swim_idle_anim() -> Animation:
+	var anim: Animation = Animation.new()
+	anim.length = 1.4
+	anim.loop_mode = Animation.LOOP_LINEAR
+	var t: Array[float] = [0.0, 0.7, 1.4]
+	_add_track(anim, "Rig/Hips:position", t, [
+		Vector3(0.0, 0.88, 0.0),
+		Vector3(0.0, 0.94, 0.0),
+		Vector3(0.0, 0.88, 0.0),
+	])
+	_add_track(anim, "Rig/Hips/Torso:rotation_degrees", t, [
+		Vector3(-6.0, 0.0, 0.0),
+		Vector3(-10.0, 0.0, 0.0),
+		Vector3(-6.0, 0.0, 0.0),
+	])
+	_add_track(anim, "Rig/Hips/Torso/HeadPivot:rotation_degrees", t, [
+		Vector3(10.0, 0.0, 0.0),
+		Vector3(12.0, 0.0, 0.0),
+		Vector3(10.0, 0.0, 0.0),
+	])
+	_add_track(anim, "Rig/Hips/Torso/LeftArmPivot:rotation_degrees", t, [
+		Vector3(24.0, 0.0, -52.0),
+		Vector3(40.0, 0.0, -28.0),
+		Vector3(24.0, 0.0, -52.0),
+	])
+	_add_track(anim, "Rig/Hips/Torso/RightArmPivot:rotation_degrees", t, [
+		Vector3(24.0, 0.0, 52.0),
+		Vector3(40.0, 0.0, 28.0),
+		Vector3(24.0, 0.0, 52.0),
+	])
+	_add_track(anim, "Rig/Hips/LeftLegPivot:rotation_degrees", t, [Vector3(14.0, 0.0, 0.0), Vector3(-16.0, 0.0, 0.0), Vector3(14.0, 0.0, 0.0)])
+	_add_track(anim, "Rig/Hips/RightLegPivot:rotation_degrees", t, [Vector3(-16.0, 0.0, 0.0), Vector3(14.0, 0.0, 0.0), Vector3(-16.0, 0.0, 0.0)])
+	_add_track(anim, "Rig/Hips/LeftLegPivot/LowerLegPivot:rotation_degrees", t, [Vector3(-24.0, 0.0, 0.0), Vector3(-12.0, 0.0, 0.0), Vector3(-24.0, 0.0, 0.0)])
+	_add_track(anim, "Rig/Hips/RightLegPivot/LowerLegPivot:rotation_degrees", t, [Vector3(-12.0, 0.0, 0.0), Vector3(-24.0, 0.0, 0.0), Vector3(-12.0, 0.0, 0.0)])
+	return anim
+
+
+func _make_swim_anim() -> Animation:
+	# Horizontal freestyle stroke (-72 deg forward pitch, alternating sweeping arm strokes + flutter kick)
+	var anim: Animation = Animation.new()
+	anim.length = 0.9
+	anim.loop_mode = Animation.LOOP_LINEAR
+	var t: Array[float] = [0.0, 0.225, 0.45, 0.675, 0.9]
+	_add_track(anim, "Rig/Hips:position", t, [
+		Vector3(0.0, 0.88, 0.0),
+		Vector3(0.0, 0.91, 0.0),
+		Vector3(0.0, 0.88, 0.0),
+		Vector3(0.0, 0.91, 0.0),
+		Vector3(0.0, 0.88, 0.0),
+	])
+	_add_track(anim, "Rig/Hips/Torso:rotation_degrees", t, [
+		Vector3(-68.0, -10.0, 0.0),
+		Vector3(-68.0, 0.0, 0.0),
+		Vector3(-68.0, 10.0, 0.0),
+		Vector3(-68.0, 0.0, 0.0),
+		Vector3(-68.0, -10.0, 0.0),
+	])
+	_add_track(anim, "Rig/Hips/Torso/HeadPivot:rotation_degrees", t, [
+		Vector3(52.0, 0.0, 0.0),
+		Vector3(54.0, 0.0, 0.0),
+		Vector3(52.0, 0.0, 0.0),
+		Vector3(54.0, 0.0, 0.0),
+		Vector3(52.0, 0.0, 0.0),
+	])
+	_add_track(anim, "Rig/Hips/Torso/LeftArmPivot:rotation_degrees", t, [
+		Vector3(165.0, 0.0, -18.0),
+		Vector3(85.0, 0.0, -42.0),
+		Vector3(-25.0, 0.0, -18.0),
+		Vector3(85.0, 0.0, -52.0),
+		Vector3(165.0, 0.0, -18.0),
+	])
+	_add_track(anim, "Rig/Hips/Torso/RightArmPivot:rotation_degrees", t, [
+		Vector3(-25.0, 0.0, 18.0),
+		Vector3(85.0, 0.0, 52.0),
+		Vector3(165.0, 0.0, 18.0),
+		Vector3(85.0, 0.0, 42.0),
+		Vector3(-25.0, 0.0, 18.0),
+	])
+	_add_track(anim, "Rig/Hips/LeftLegPivot:rotation_degrees", t, [
+		Vector3(-56.0, 0.0, 0.0),
+		Vector3(-76.0, 0.0, 0.0),
+		Vector3(-56.0, 0.0, 0.0),
+		Vector3(-76.0, 0.0, 0.0),
+		Vector3(-56.0, 0.0, 0.0),
+	])
+	_add_track(anim, "Rig/Hips/RightLegPivot:rotation_degrees", t, [
+		Vector3(-76.0, 0.0, 0.0),
+		Vector3(-56.0, 0.0, 0.0),
+		Vector3(-76.0, 0.0, 0.0),
+		Vector3(-56.0, 0.0, 0.0),
+		Vector3(-76.0, 0.0, 0.0),
+	])
+	_add_track(anim, "Rig/Hips/LeftLegPivot/LowerLegPivot:rotation_degrees", t, [
+		Vector3(-10.0, 0.0, 0.0),
+		Vector3(-22.0, 0.0, 0.0),
+		Vector3(-10.0, 0.0, 0.0),
+		Vector3(-22.0, 0.0, 0.0),
+		Vector3(-10.0, 0.0, 0.0),
+	])
+	_add_track(anim, "Rig/Hips/RightLegPivot/LowerLegPivot:rotation_degrees", t, [
+		Vector3(-22.0, 0.0, 0.0),
+		Vector3(-10.0, 0.0, 0.0),
+		Vector3(-22.0, 0.0, 0.0),
+		Vector3(-10.0, 0.0, 0.0),
+		Vector3(-22.0, 0.0, 0.0),
 	])
 	return anim

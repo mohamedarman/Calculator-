@@ -140,6 +140,21 @@ static func get_district_name(pos: Vector3) -> String:
 
 
 # Distance from point p to segment a-b (2D)
+const WATER_SURFACE_Y: float = 0.14
+const POND_FLOOR_Y: float = -1.6
+
+static func get_pond_at(p: Vector2) -> Dictionary:
+	for pd: Dictionary in get_ponds():
+		var r: Rect2 = pd["rect"] as Rect2
+		if r.has_point(p):
+			return pd
+	return {}
+
+
+static func is_point_in_pond(p: Vector2) -> bool:
+	return not get_pond_at(p).is_empty()
+
+
 static func dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
 	var ab: Vector2 = b - a
 	var len_sq: float = ab.length_squared()

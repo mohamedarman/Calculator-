@@ -53,6 +53,49 @@ func get_active_count() -> int:
 	return _agents.size()
 
 
+func get_nearest_agent(pos: Vector3, max_radius: float) -> Dictionary:
+	var best_idx: int = -1
+	var best_d: float = max_radius
+	for i: int in range(_agents.size()):
+		var ag: Dictionary = _agents[i]
+		var node: Node3D = ag.get("node") as Node3D
+		if node == null or not is_instance_valid(node):
+			continue
+		var d: float = pos.distance_to(node.global_position)
+		if d <= best_d:
+			best_d = d
+			best_idx = i
+	if best_idx == -1:
+		return {}
+	var chosen: Dictionary = _agents[best_idx]
+	var cn: Node3D = chosen["node"] as Node3D
+	return {
+		"node": cn,
+		"kind": str(chosen["kind"]),
+		"pos": cn.global_position,
+		"yaw": cn.rotation.y,
+		"color": chosen.get("color", Color.WHITE) as Color,
+		"dist": best_d,
+	}
+
+
+func claim_agent(target_node: Node3D) -> Dictionary:
+	for i: int in range(_agents.size()):
+		var ag: Dictionary = _agents[i]
+		var node: Node3D = ag.get("node") as Node3D
+		if node == target_node and node != null and is_instance_valid(node):
+			var info: Dictionary = {
+				"kind": str(ag["kind"]),
+				"pos": node.global_position,
+				"yaw": node.rotation.y,
+				"color": ag.get("color", Color.WHITE) as Color,
+			}
+			_agents.remove_at(i)
+			node.queue_free()
+			return info
+	return {}
+
+
 func get_graph_stats() -> Dictionary:
 	var e_cnt: int = 0
 	for lst: Array in _edges:
@@ -280,7 +323,8 @@ func _try_spawn_agent(is_car: bool) -> void:
 	if not picked_spawn:
 		return
 
-	var node: Node3D = _make_car_visual() if is_car else _make_bike_visual()
+	var chosen_col: Color = _car_colors[_rng.randi_range(0, _car_colors.size() - 1)] if is_car else _bike_colors[_rng.randi_range(0, _bike_colors.size() - 1)]
+	var node: Node3D = _make_car_visual(chosen_col) if is_car else _make_bike_visual(chosen_col)
 	var dir: Vector2 = (_nodes[v_id] - _nodes[u_id]).normalized()
 	node.position = Vector3(spawn_2d.x, 0.065, spawn_2d.y)
 	node.rotation.y = atan2(-dir.x, -dir.y)
@@ -289,6 +333,7 @@ func _try_spawn_agent(is_car: bool) -> void:
 	_agents.append({
 		"node": node,
 		"kind": "car" if is_car else "bike",
+		"color": chosen_col,
 		"from": u_id,
 		"to": v_id,
 		"width": rw,
@@ -379,15 +424,14 @@ func _update_agent(ag: Dictionary, self_idx: int, player_pos: Vector3, delta: fl
 	node.position.y = 0.065
 
 
-func _make_car_visual() -> Node3D:
+func _make_car_visual(col: Color) -> Node3D:
 	var root_n: Node3D = Node3D.new()
-	var col: Color = _car_colors[_rng.randi_range(0, _car_colors.size() - 1)]
 	var body_mat: StandardMaterial3D = StandardMaterial3D.new()
 	body_mat.albedo_color = col
 	body_mat.roughness = 0.40
 	var b_mesh: BoxMesh = BoxMesh.new(); b_mesh.size = Vector3(1.75, 0.68, 3.7); b_mesh.material = body_mat
 	var c_mesh: BoxMesh = BoxMesh.new(); c_mesh.size = Vector3(1.5, 0.56, 1.9); c_mesh.material = body_mat
-	var g_mesh: BoxMesh = BoxMesh.new(); g_mesh.size = Vector3(1.42, 0.42, 1.96); g_mesh.material = _mat_glass
+	var g_mesh: BoxMesh = BoxMesh.new(); g_mesh.size = Vector3(1.56, 0.40, 1.98); g_mesh.material = _mat_glass
 	var w_mesh: CylinderMesh = CylinderMesh.new(); w_mesh.top_radius = 0.32; w_mesh.bottom_radius = 0.32; w_mesh.height = 0.24; w_mesh.radial_segments = 8; w_mesh.material = _mat_dark
 	_add_mi(root_n, b_mesh, Vector3(0.0, 0.66, 0.0), Vector3.ZERO, true)
 	_add_mi(root_n, c_mesh, Vector3(0.0, 1.24, 0.16), Vector3.ZERO, false)
@@ -400,9 +444,8 @@ func _make_car_visual() -> Node3D:
 	return root_n
 
 
-func _make_bike_visual() -> Node3D:
+func _make_bike_visual(col: Color) -> Node3D:
 	var root_n: Node3D = Node3D.new()
-	var col: Color = _bike_colors[_rng.randi_range(0, _bike_colors.size() - 1)]
 	var t_mat: StandardMaterial3D = StandardMaterial3D.new()
 	t_mat.albedo_color = col
 	t_mat.roughness = 0.42
