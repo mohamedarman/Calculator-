@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c4lkkt56iv0g"
-path="res://.godot/imported/coconut_palm_diffuse.jpg-344c86a062783b292e4b949a4fe3e3ca.ctex"
+path.s3tc="res://.godot/imported/coconut_palm_diffuse.jpg-344c86a062783b292e4b949a4fe3e3ca.s3tc.ctex"
+path.etc2="res://.godot/imported/coconut_palm_diffuse.jpg-344c86a062783b292e4b949a4fe3e3ca.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7c46a082e5338adb1c0e68963b2756b5"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/coconut_palm_diffuse.jpg"
-dest_files=["res://.godot/imported/coconut_palm_diffuse.jpg-344c86a062783b292e4b949a4fe3e3ca.ctex"]
+dest_files=["res://.godot/imported/coconut_palm_diffuse.jpg-344c86a062783b292e4b949a4fe3e3ca.s3tc.ctex", "res://.godot/imported/coconut_palm_diffuse.jpg-344c86a062783b292e4b949a4fe3e3ca.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

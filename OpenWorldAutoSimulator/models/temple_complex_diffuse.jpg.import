@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://crcptkmq60qum"
-path="res://.godot/imported/temple_complex_diffuse.jpg-4acbf86db18b303ed8df1d9d42e1ef9c.ctex"
+path.s3tc="res://.godot/imported/temple_complex_diffuse.jpg-4acbf86db18b303ed8df1d9d42e1ef9c.s3tc.ctex"
+path.etc2="res://.godot/imported/temple_complex_diffuse.jpg-4acbf86db18b303ed8df1d9d42e1ef9c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9d0f37c5ad858a19737b573e4d225f12"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/temple_complex_diffuse.jpg"
-dest_files=["res://.godot/imported/temple_complex_diffuse.jpg-4acbf86db18b303ed8df1d9d42e1ef9c.ctex"]
+dest_files=["res://.godot/imported/temple_complex_diffuse.jpg-4acbf86db18b303ed8df1d9d42e1ef9c.s3tc.ctex", "res://.godot/imported/temple_complex_diffuse.jpg-4acbf86db18b303ed8df1d9d42e1ef9c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

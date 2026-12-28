@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://mgflgits2a0n"
-path="res://.godot/imported/indian_village_house_diffuse.jpg-aac5e131bc68327b00e0decd24f9df6f.ctex"
+path.s3tc="res://.godot/imported/indian_village_house_diffuse.jpg-aac5e131bc68327b00e0decd24f9df6f.s3tc.ctex"
+path.etc2="res://.godot/imported/indian_village_house_diffuse.jpg-aac5e131bc68327b00e0decd24f9df6f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "cc3df22744c1e396b5ed3b55afaad9ec"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/indian_village_house_diffuse.jpg"
-dest_files=["res://.godot/imported/indian_village_house_diffuse.jpg-aac5e131bc68327b00e0decd24f9df6f.ctex"]
+dest_files=["res://.godot/imported/indian_village_house_diffuse.jpg-aac5e131bc68327b00e0decd24f9df6f.s3tc.ctex", "res://.godot/imported/indian_village_house_diffuse.jpg-aac5e131bc68327b00e0decd24f9df6f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

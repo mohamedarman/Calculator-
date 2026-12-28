@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpuv40oq62wjf"
-path="res://.godot/imported/tn_bus_orm.jpg-4da19497f618f1f4b949d2164b1bd3ad.ctex"
+path.s3tc="res://.godot/imported/tn_bus_orm.jpg-4da19497f618f1f4b949d2164b1bd3ad.s3tc.ctex"
+path.etc2="res://.godot/imported/tn_bus_orm.jpg-4da19497f618f1f4b949d2164b1bd3ad.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b8e956bccb4d41618cdb0977924c2d7b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/tn_bus_orm.jpg"
-dest_files=["res://.godot/imported/tn_bus_orm.jpg-4da19497f618f1f4b949d2164b1bd3ad.ctex"]
+dest_files=["res://.godot/imported/tn_bus_orm.jpg-4da19497f618f1f4b949d2164b1bd3ad.s3tc.ctex", "res://.godot/imported/tn_bus_orm.jpg-4da19497f618f1f4b949d2164b1bd3ad.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

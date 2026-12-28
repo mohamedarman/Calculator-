@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://du0xcn1cybhbp"
-path="res://.godot/imported/indian_kirana_diffuse.jpg-3bd9e695a0dd01221cf882df2ac2c6ce.ctex"
+path.s3tc="res://.godot/imported/indian_kirana_diffuse.jpg-3bd9e695a0dd01221cf882df2ac2c6ce.s3tc.ctex"
+path.etc2="res://.godot/imported/indian_kirana_diffuse.jpg-3bd9e695a0dd01221cf882df2ac2c6ce.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9e7adaecc56dfddf1c43d391ed9310a5"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/indian_kirana_diffuse.jpg"
-dest_files=["res://.godot/imported/indian_kirana_diffuse.jpg-3bd9e695a0dd01221cf882df2ac2c6ce.ctex"]
+dest_files=["res://.godot/imported/indian_kirana_diffuse.jpg-3bd9e695a0dd01221cf882df2ac2c6ce.s3tc.ctex", "res://.godot/imported/indian_kirana_diffuse.jpg-3bd9e695a0dd01221cf882df2ac2c6ce.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

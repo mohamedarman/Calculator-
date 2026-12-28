@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4eypfiu43hyn"
-path="res://.godot/imported/auto_rickshaw_diffuse.jpg-e7a5ea6840618e86043c0a9be196ce7c.ctex"
+path.s3tc="res://.godot/imported/auto_rickshaw_diffuse.jpg-e7a5ea6840618e86043c0a9be196ce7c.s3tc.ctex"
+path.etc2="res://.godot/imported/auto_rickshaw_diffuse.jpg-e7a5ea6840618e86043c0a9be196ce7c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a963082f1ca236f43b475c7038f108dc"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/auto_rickshaw_diffuse.jpg"
-dest_files=["res://.godot/imported/auto_rickshaw_diffuse.jpg-e7a5ea6840618e86043c0a9be196ce7c.ctex"]
+dest_files=["res://.godot/imported/auto_rickshaw_diffuse.jpg-e7a5ea6840618e86043c0a9be196ce7c.s3tc.ctex", "res://.godot/imported/auto_rickshaw_diffuse.jpg-e7a5ea6840618e86043c0a9be196ce7c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

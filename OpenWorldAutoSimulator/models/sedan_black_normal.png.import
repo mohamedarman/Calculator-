@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c654xb6yw8tnn"
-path="res://.godot/imported/sedan_black_normal.png-4752b5056f4e7a584b3c981da1c1d19b.ctex"
+path.s3tc="res://.godot/imported/sedan_black_normal.png-4752b5056f4e7a584b3c981da1c1d19b.s3tc.ctex"
+path.etc2="res://.godot/imported/sedan_black_normal.png-4752b5056f4e7a584b3c981da1c1d19b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "076bcb7f89db76612171321c13a62f2d"
@@ -14,18 +16,18 @@ generator_parameters={
 [deps]
 
 source_file="res://models/sedan_black_normal.png"
-dest_files=["res://.godot/imported/sedan_black_normal.png-4752b5056f4e7a584b3c981da1c1d19b.ctex"]
+dest_files=["res://.godot/imported/sedan_black_normal.png-4752b5056f4e7a584b3c981da1c1d19b.s3tc.ctex", "res://.godot/imported/sedan_black_normal.png-4752b5056f4e7a584b3c981da1c1d19b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

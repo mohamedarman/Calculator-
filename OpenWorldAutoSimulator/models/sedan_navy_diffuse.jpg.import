@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cphgqv3vnqdvj"
-path="res://.godot/imported/sedan_navy_diffuse.jpg-232f213fd6689536aebcbf5a514a3278.ctex"
+path.s3tc="res://.godot/imported/sedan_navy_diffuse.jpg-232f213fd6689536aebcbf5a514a3278.s3tc.ctex"
+path.etc2="res://.godot/imported/sedan_navy_diffuse.jpg-232f213fd6689536aebcbf5a514a3278.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "6fa90803123078e681ccc26ac110ece5"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/sedan_navy_diffuse.jpg"
-dest_files=["res://.godot/imported/sedan_navy_diffuse.jpg-232f213fd6689536aebcbf5a514a3278.ctex"]
+dest_files=["res://.godot/imported/sedan_navy_diffuse.jpg-232f213fd6689536aebcbf5a514a3278.s3tc.ctex", "res://.godot/imported/sedan_navy_diffuse.jpg-232f213fd6689536aebcbf5a514a3278.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

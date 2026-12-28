@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c2hboscijtcaj"
-path="res://.godot/imported/traffic_light_orm.jpg-941da0bdaca82a122b3226d77c6e8366.ctex"
+path.s3tc="res://.godot/imported/traffic_light_orm.jpg-941da0bdaca82a122b3226d77c6e8366.s3tc.ctex"
+path.etc2="res://.godot/imported/traffic_light_orm.jpg-941da0bdaca82a122b3226d77c6e8366.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4253770930dce24c12c10dc5763101dd"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/traffic_light_orm.jpg"
-dest_files=["res://.godot/imported/traffic_light_orm.jpg-941da0bdaca82a122b3226d77c6e8366.ctex"]
+dest_files=["res://.godot/imported/traffic_light_orm.jpg-941da0bdaca82a122b3226d77c6e8366.s3tc.ctex", "res://.godot/imported/traffic_light_orm.jpg-941da0bdaca82a122b3226d77c6e8366.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

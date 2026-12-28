@@ -173,7 +173,10 @@ func _on_exit_vehicle() -> void:
 		col.set_deferred("disabled", false)
 	player.call("set_controls_enabled", true)
 	if _cam_rig != null:
-		_cam_rig.rotation.y = exit_yaw
+		if _cam_rig.has_method("snap_yaw"):
+			_cam_rig.call("snap_yaw", exit_yaw)
+		else:
+			_cam_rig.rotation.y = exit_yaw
 		_cam_rig.call("set_camera_active", not bool(hud.call("is_map_open")))
 	var visual: Node3D = player.get_node_or_null("Visual") as Node3D
 	if visual != null:
@@ -205,7 +208,10 @@ func _teleport_player(pos: Vector3, yaw_deg: float) -> void:
 	player.velocity = Vector3.ZERO
 	var yaw_rad: float = deg_to_rad(yaw_deg)
 	if _cam_rig != null:
-		_cam_rig.rotation.y = yaw_rad
+		if _cam_rig.has_method("snap_yaw"):
+			_cam_rig.call("snap_yaw", yaw_rad)
+		else:
+			_cam_rig.rotation.y = yaw_rad
 	var visual: Node3D = player.get_node_or_null("Visual") as Node3D
 	if visual != null:
 		visual.rotation.y = yaw_rad

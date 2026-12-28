@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://inhc7dw6stq2"
-path="res://.godot/imported/sedan_burgundy_orm.jpg-63e4b08370e8dc3d15ae2dd0b9306222.ctex"
+path.s3tc="res://.godot/imported/sedan_burgundy_orm.jpg-63e4b08370e8dc3d15ae2dd0b9306222.s3tc.ctex"
+path.etc2="res://.godot/imported/sedan_burgundy_orm.jpg-63e4b08370e8dc3d15ae2dd0b9306222.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "99283a428f76ec6d22de76f61620033e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/sedan_burgundy_orm.jpg"
-dest_files=["res://.godot/imported/sedan_burgundy_orm.jpg-63e4b08370e8dc3d15ae2dd0b9306222.ctex"]
+dest_files=["res://.godot/imported/sedan_burgundy_orm.jpg-63e4b08370e8dc3d15ae2dd0b9306222.s3tc.ctex", "res://.godot/imported/sedan_burgundy_orm.jpg-63e4b08370e8dc3d15ae2dd0b9306222.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

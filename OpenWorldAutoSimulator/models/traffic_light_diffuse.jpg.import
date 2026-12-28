@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cd8jyk6ab4vax"
-path="res://.godot/imported/traffic_light_diffuse.jpg-b7f8bc844f89c3309cd3a8efd0af9b6d.ctex"
+path.s3tc="res://.godot/imported/traffic_light_diffuse.jpg-b7f8bc844f89c3309cd3a8efd0af9b6d.s3tc.ctex"
+path.etc2="res://.godot/imported/traffic_light_diffuse.jpg-b7f8bc844f89c3309cd3a8efd0af9b6d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "678cabedad396ed3660ad63d4fb15a1b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/traffic_light_diffuse.jpg"
-dest_files=["res://.godot/imported/traffic_light_diffuse.jpg-b7f8bc844f89c3309cd3a8efd0af9b6d.ctex"]
+dest_files=["res://.godot/imported/traffic_light_diffuse.jpg-b7f8bc844f89c3309cd3a8efd0af9b6d.s3tc.ctex", "res://.godot/imported/traffic_light_diffuse.jpg-b7f8bc844f89c3309cd3a8efd0af9b6d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

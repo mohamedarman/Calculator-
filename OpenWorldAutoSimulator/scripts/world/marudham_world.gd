@@ -728,45 +728,31 @@ func _build_whole_map_foliage(parent: Node3D) -> void:
 	var shade_crown_tfs: Array[Transform3D] = []
 	var shade_crown_cols: Array[Color] = []
 
-	# Hand-placed hero street palms
-	var hero_palms: Array[Vector3] = [
-		Vector3(-24.0, 0.0, -34.0), Vector3(-28.0, 0.0, -44.0),
-		Vector3(-22.0, 0.0, 4.0), Vector3(-26.0, 0.0, 22.0),
-		Vector3(-28.0, 0.0, -24.0), Vector3(-34.0, 0.0, 2.0),
-		Vector3(-39.0, 0.0, -34.0), Vector3(-42.0, 0.0, 10.0),
-		Vector3(24.0, 0.0, -24.0), Vector3(26.0, 0.0, -40.0),
-		Vector3(28.0, 0.0, 22.0), Vector3(26.0, 0.0, 38.0),
-		Vector3(33.0, 0.0, -14.0), Vector3(33.0, 0.0, 8.0),
-	]
-	for hp: Vector3 in hero_palms:
-		var s: float = rng.randf_range(0.95, 1.2)
-		palm_tfs.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s, s, s)), hp))
-		_add_col_cyl(parent, 0.30 * s, 5.0, hp + Vector3(0.0, 2.5, 0.0))
-
-	# Organic grove palms & shade trees across the whole 720x820 m town + pond banks + paddy bunds
+	# Legacy distant grove palms & shade trees kept strictly outside hero street, temple, bus stand & pond banks
+	# (Hero street, Temple Lane, and Pond 1–3 banks already use real sculpted CC0 GLB coconut palms & banyan trees!)
 	var attempts: int = 0
-	while (palm_tfs.size() < 190 or shade_trunk_tfs.size() < 150) and attempts < 2200:
+	while (palm_tfs.size() < 165 or shade_trunk_tfs.size() < 120) and attempts < 2400:
 		attempts += 1
 		var p: Vector2 = Vector2(rng.randf_range(-330.0, 330.0), rng.randf_range(-350.0, 340.0))
-		if MarudhamMapData.is_near_road(p, 5.2, _roads):
+		if MarudhamMapData.is_near_road(p, 7.2, _roads):
 			continue
-		if MarudhamMapData.TEMPLE_RECT.grow(2.0).has_point(p):
+		if MarudhamMapData.TEMPLE_RECT.grow(14.0).has_point(p):
 			continue
-		if MarudhamMapData.BUS_STAND_RECT.grow(2.0).has_point(p):
+		if MarudhamMapData.BUS_STAND_RECT.grow(14.0).has_point(p):
 			continue
-		if Rect2(-18.0, -52.0, 34.0, 102.0).has_point(p):
+		if Rect2(-32.0, -64.0, 68.0, 126.0).has_point(p):
 			continue
 		var in_pond: bool = false
 		for pd: Dictionary in ponds:
-			if (pd["rect"] as Rect2).grow(3.2).has_point(p):
+			if (pd["rect"] as Rect2).grow(14.0).has_point(p):
 				in_pond = true
 				break
 		if in_pond:
 			continue
-		if palm_tfs.size() < 190 and rng.randf() < 0.56:
+		if palm_tfs.size() < 165 and rng.randf() < 0.56:
 			var sc: float = rng.randf_range(0.88, 1.32)
 			palm_tfs.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc, sc)), Vector3(p.x, 0.0, p.y)))
-		elif shade_trunk_tfs.size() < 150:
+		elif shade_trunk_tfs.size() < 120:
 			var ts: float = rng.randf_range(0.85, 1.45)
 			shade_trunk_tfs.append(Transform3D(Basis.IDENTITY.scaled(Vector3(ts, ts, ts)), Vector3(p.x, 2.2 * ts, p.y)))
 			shade_crown_tfs.append(Transform3D(Basis.IDENTITY.scaled(Vector3(ts * 1.15, ts * 0.85, ts * 1.15)), Vector3(p.x, 5.2 * ts, p.y)))
@@ -1112,40 +1098,38 @@ func _spawn_glb_prop(parent: Node3D, path: String, pos: Vector3, yaw_deg: float,
 
 
 func _build_highway_details(parent: Node3D) -> void:
-	# 1. Crisp dashed white highway lane markings along central N-S road & main E-W crossroad
+	# 1. Crisp dashed white highway lane markings cleanly above asphalt y=0.062 (no Z-fighting!)
 	var dash_mat: StandardMaterial3D = _flat_mat(Color(0.92, 0.91, 0.86, 1.0), 0.72)
 	var dash_tfs: Array[Transform3D] = []
 	for z_i: int in range(-32, 33):
 		var zc: float = float(z_i) * 8.0
-		if absf(zc - 56.0) < 5.5 or absf(zc + 58.0) < 5.5:
+		if absf(zc - 56.0) < 5.8 or absf(zc + 58.0) < 5.8:
 			continue
-		dash_tfs.append(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.072, zc)))
+		dash_tfs.append(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.082, zc)))
 	var dash_mesh: BoxMesh = BoxMesh.new()
-	dash_mesh.size = Vector3(0.20, 0.016, 3.6)
+	dash_mesh.size = Vector3(0.20, 0.022, 3.6)
 	dash_mesh.material = dash_mat
 	_spawn_mm(parent, "HighwayCenterDashes", dash_mesh, dash_tfs, false, 0.0, 260.0)
 
-	# 2. Black-and-white striped Indian roadside curb blocks along hero highway (split at Temple Lane z=[-18..-10])
+	# 2. Black-and-white striped Indian roadside curb blocks seated flush along sidewalk edge (x=±4.92, top y=0.175)
 	var curb_w_tfs: Array[Transform3D] = []
 	var curb_b_tfs: Array[Transform3D] = []
 	for zi: int in range(-45, 45):
 		var zc: float = float(zi) * 2.4
-		if absf(zc - 56.0) < 6.0 or absf(zc + 58.0) < 6.0:
+		if absf(zc - 56.0) < 6.4 or absf(zc + 58.0) < 6.4:
 			continue
-		# East curb
 		if zi % 2 == 0:
-			curb_w_tfs.append(Transform3D(Basis.IDENTITY, Vector3(5.05, 0.09, zc)))
+			curb_w_tfs.append(Transform3D(Basis.IDENTITY, Vector3(4.92, 0.095, zc)))
 		else:
-			curb_b_tfs.append(Transform3D(Basis.IDENTITY, Vector3(5.05, 0.09, zc)))
-		# West curb (leave Temple Lane entrance open!)
+			curb_b_tfs.append(Transform3D(Basis.IDENTITY, Vector3(4.92, 0.095, zc)))
 		if zc > -18.5 and zc < -9.5:
 			continue
 		if zi % 2 == 0:
-			curb_b_tfs.append(Transform3D(Basis.IDENTITY, Vector3(-5.05, 0.09, zc)))
+			curb_b_tfs.append(Transform3D(Basis.IDENTITY, Vector3(-4.92, 0.095, zc)))
 		else:
-			curb_w_tfs.append(Transform3D(Basis.IDENTITY, Vector3(-5.05, 0.09, zc)))
-	var cb_w: BoxMesh = BoxMesh.new(); cb_w.size = Vector3(0.24, 0.14, 2.38); cb_w.material = _flat_mat(Color(0.88, 0.87, 0.84, 1.0), 0.85)
-	var cb_b: BoxMesh = BoxMesh.new(); cb_b.size = Vector3(0.24, 0.14, 2.38); cb_b.material = _flat_mat(Color(0.14, 0.14, 0.15, 1.0), 0.85)
+			curb_w_tfs.append(Transform3D(Basis.IDENTITY, Vector3(-4.92, 0.095, zc)))
+	var cb_w: BoxMesh = BoxMesh.new(); cb_w.size = Vector3(0.22, 0.16, 2.38); cb_w.material = _flat_mat(Color(0.88, 0.87, 0.84, 1.0), 0.85)
+	var cb_b: BoxMesh = BoxMesh.new(); cb_b.size = Vector3(0.22, 0.16, 2.38); cb_b.material = _flat_mat(Color(0.14, 0.14, 0.15, 1.0), 0.85)
 	_spawn_mm(parent, "CurbsWhite", cb_w, curb_w_tfs, false, 0.0, 180.0)
 	_spawn_mm(parent, "CurbsBlack", cb_b, curb_b_tfs, false, 0.0, 180.0)
 
@@ -1153,6 +1137,8 @@ func _build_highway_details(parent: Node3D) -> void:
 	for lz: float in [-46.0, -24.0, 2.0, 26.0, 48.0, 74.0]:
 		_spawn_glb_prop(parent, "res://models/street_lamp.glb", Vector3(6.8, 0.0, lz), 90.0, Vector3.ONE)
 		_spawn_glb_prop(parent, "res://models/street_lamp.glb", Vector3(-6.8, 0.0, lz), 90.0, Vector3.ONE)
+		_add_col_cyl(parent, 0.22, 6.0, Vector3(6.8, 3.0, lz))
+		_add_col_cyl(parent, 0.22, 6.0, Vector3(-6.8, 3.0, lz))
 
 	# 4. Real CC0 traffic signals at main crossroads (z = 56 & z = -58)
 	_spawn_glb_prop(parent, "res://models/traffic_light.glb", Vector3(6.6, 0.0, 49.5), 180.0, Vector3.ONE)
@@ -1161,16 +1147,14 @@ func _build_highway_details(parent: Node3D) -> void:
 
 
 func _build_hero_glb_trees(parent: Node3D) -> void:
-	# Real CC0 coconut palms & lush banyan trees along Temple Lane, Hero Street & Pond banks!
+	# Real CC0 coconut palms & lush banyan trees along Temple Lane, Hero Street & Pond banks with trunk collisions!
 	var palm_spots: Array[Vector3] = [
 		Vector3(-22.0, 0.0, -23.0), Vector3(-34.0, 0.0, -23.0), Vector3(-44.0, 0.0, -24.0),
 		Vector3(-22.0, 0.0, -5.0), Vector3(-36.0, 0.0, -5.0),
 		Vector3(24.0, 0.0, -18.0), Vector3(26.0, 0.0, 20.0),
-		# Pond 1 Main Tank framing palms (visible while swimming toward temple!)
 		Vector3(10.0, 0.0, 70.0), Vector3(24.0, 0.0, 68.0), Vector3(44.0, 0.0, 68.0),
 		Vector3(62.0, 0.0, 82.0), Vector3(62.0, 0.0, 106.0), Vector3(46.0, 0.0, 121.0),
 		Vector3(22.0, 0.0, 122.0),
-		# Pond 2 & Pond 3 banks
 		Vector3(-24.0, 0.0, 118.0), Vector3(-74.0, 0.0, 128.0),
 		Vector3(156.0, 0.0, -214.0), Vector3(178.0, 0.0, -230.0),
 	]
@@ -1178,15 +1162,17 @@ func _build_hero_glb_trees(parent: Node3D) -> void:
 		var p: Vector3 = palm_spots[i]
 		var sc: float = 0.92 + float(i % 4) * 0.11
 		_spawn_glb_prop(parent, "res://models/coconut_palm.glb", p, float(i * 53), Vector3(sc, sc, sc))
+		_add_col_cyl(parent, 0.34 * sc, 6.0, p + Vector3(0.0, 3.0, 0.0))
 
 	var banyan_spots: Array[Vector3] = [
 		Vector3(-42.0, 0.0, 18.0), Vector3(-54.0, 0.0, 24.0),
 		Vector3(28.0, 0.0, -36.0), Vector3(30.0, 0.0, 42.0),
-		Vector3(-18.0, 0.0, 74.0), Vector3(64.0, 0.0, 72.0),
+		Vector3(-18.0, 0.0, 74.0), Vector3(60.5, 0.0, 72.0),
 		Vector3(-34.0, 0.0, 160.0),
 	]
 	for i: int in range(banyan_spots.size()):
 		var bp: Vector3 = banyan_spots[i]
 		var bsc: float = 0.95 + float(i % 3) * 0.15
 		_spawn_glb_prop(parent, "res://models/banyan_tree.glb", bp, float(i * 77), Vector3(bsc, bsc, bsc))
+		_add_col_cyl(parent, 1.35 * bsc, 5.0, bp + Vector3(0.0, 2.5, 0.0))
 

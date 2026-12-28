@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://k3847tjvn5o0"
-path="res://.godot/imported/sedan_black_diffuse.jpg-d03e1b3d642bd465f10580e53e6cef97.ctex"
+path.s3tc="res://.godot/imported/sedan_black_diffuse.jpg-d03e1b3d642bd465f10580e53e6cef97.s3tc.ctex"
+path.etc2="res://.godot/imported/sedan_black_diffuse.jpg-d03e1b3d642bd465f10580e53e6cef97.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c53b0591535f6197fc809bdde3e97b97"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/sedan_black_diffuse.jpg"
-dest_files=["res://.godot/imported/sedan_black_diffuse.jpg-d03e1b3d642bd465f10580e53e6cef97.ctex"]
+dest_files=["res://.godot/imported/sedan_black_diffuse.jpg-d03e1b3d642bd465f10580e53e6cef97.s3tc.ctex", "res://.godot/imported/sedan_black_diffuse.jpg-d03e1b3d642bd465f10580e53e6cef97.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfbvqb2bg8uu7"
-path="res://.godot/imported/bus_stand_diffuse.jpg-030f0171e4ee1aaabb7d4f0a76c07985.ctex"
+path.s3tc="res://.godot/imported/bus_stand_diffuse.jpg-030f0171e4ee1aaabb7d4f0a76c07985.s3tc.ctex"
+path.etc2="res://.godot/imported/bus_stand_diffuse.jpg-030f0171e4ee1aaabb7d4f0a76c07985.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7c0d457a0c911fbffb6f60ddbca917d9"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/bus_stand_diffuse.jpg"
-dest_files=["res://.godot/imported/bus_stand_diffuse.jpg-030f0171e4ee1aaabb7d4f0a76c07985.ctex"]
+dest_files=["res://.godot/imported/bus_stand_diffuse.jpg-030f0171e4ee1aaabb7d4f0a76c07985.s3tc.ctex", "res://.godot/imported/bus_stand_diffuse.jpg-030f0171e4ee1aaabb7d4f0a76c07985.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

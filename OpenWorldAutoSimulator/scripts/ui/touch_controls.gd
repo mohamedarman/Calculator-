@@ -259,7 +259,39 @@ func _build_pro_hud_widgets() -> void:
 	var b_rst: Button = Button.new(); b_rst.text = "Restart Scene"; b_rst.custom_minimum_size = Vector2(180, 38)
 	b_rst.pressed.connect(func() -> void: get_tree().reload_current_scene())
 	vb.add_child(b_rst)
+	var sens_lbl: Label = Label.new()
+	sens_lbl.text = "Camera Sensitivity: 1.0x"
+	sens_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sens_lbl.add_theme_font_size_override("font_size", 13)
+	vb.add_child(sens_lbl)
+	var sens_slider: HSlider = HSlider.new()
+	sens_slider.min_value = 0.0025
+	sens_slider.max_value = 0.0110
+	sens_slider.step = 0.0005
+	sens_slider.value = look_sensitivity
+	sens_slider.custom_minimum_size = Vector2(180, 22)
+	sens_slider.value_changed.connect(func(v: float) -> void:
+		look_sensitivity = v
+		sens_lbl.text = "Camera Sensitivity: %.1fx" % (v / 0.0055)
+		if _camera_rig != null and _camera_rig.has_method("set_touch_sensitivity"):
+			_camera_rig.call("set_touch_sensitivity", v)
+	)
+	vb.add_child(sens_slider)
 	root_control.add_child(_pause_overlay)
+
+	# 6. Modern translucent circular joystick styling (fixed home, crisp glowing ring & thumb indicator)
+	var j_base_sb: StyleBoxFlat = StyleBoxFlat.new()
+	j_base_sb.bg_color = Color(0.05, 0.07, 0.10, 0.42)
+	j_base_sb.border_color = Color(0.92, 0.95, 0.98, 0.56)
+	j_base_sb.set_border_width_all(3)
+	j_base_sb.set_corner_radius_all(90)
+	joystick_base.add_theme_stylebox_override("panel", j_base_sb)
+	var j_knob_sb: StyleBoxFlat = StyleBoxFlat.new()
+	j_knob_sb.bg_color = Color(0.94, 0.96, 1.0, 0.78)
+	j_knob_sb.border_color = Color(0.24, 0.76, 0.98, 0.92)
+	j_knob_sb.set_border_width_all(3)
+	j_knob_sb.set_corner_radius_all(48)
+	joystick_knob.add_theme_stylebox_override("panel", j_knob_sb)
 
 
 func _build_landmark_buttons() -> void:
@@ -463,27 +495,41 @@ func _to_canvas(screen_pos: Vector2) -> Vector2:
 
 
 func _hit_control(ctrl: Control, canvas_pos: Vector2, pad: float = 14.0) -> bool:
-	return ctrl.visible and ctrl.get_global_rect().grow(pad).has_point(canvas_pos)
+	return ctrl != null and ctrl.visible and ctrl.get_global_rect().grow(pad).has_point(canvas_pos)
+
+
+func _is_blocked_by_hud(pos: Vector2) -> bool:
+	if _pause_overlay != null and _pause_overlay.visible:
+		return true
+	if _hit_control(_btn_pause, pos, 8.0) or _hit_control(_money_panel, pos, 6.0) or _hit_control(_btn_cam_mode, pos, 6.0):
+		return true
+	if _hit_control(btn_shadows, pos, 6.0) or _hit_control(btn_cap, pos, 6.0) or _hit_control(btn_map, pos, 8.0):
+		return true
+	if _hit_control(btn_enter_vehicle, pos, 10.0) or _hit_control(btn_exit_vehicle, pos, 10.0):
+		return true
+	var tl: Control = root_control.get_node_or_null("TopLeftBar") as Control
+	var tr: Control = root_control.get_node_or_null("TopRightPanel") as Control
+	if _hit_control(tl, pos, 6.0) or _hit_control(tr, pos, 6.0):
+		return true
+	return false
 
 
 func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 	var pos: Vector2 = _to_canvas(ev.position)
 	if ev.pressed:
-		if _hit_control(btn_shadows, pos, 4.0) or _hit_control(btn_cap, pos, 4.0) or _hit_control(btn_map, pos, 6.0):
-			return
-		if _hit_control(btn_enter_vehicle, pos, 8.0) or _hit_control(btn_exit_vehicle, pos, 8.0):
+		if _is_blocked_by_hud(pos):
 			return
 		if _active_vehicle != null:
-			if _gas_id == -1 and _hit_control(btn_gas, pos, 16.0):
+			if _gas_id == -1 and _hit_control(btn_gas, pos, 18.0):
 				_gas_id = ev.index; _push_drive_inputs(); return
-			if _brake_id == -1 and _hit_control(btn_brake, pos, 16.0):
+			if _brake_id == -1 and _hit_control(btn_brake, pos, 18.0):
 				_brake_id = ev.index; _push_drive_inputs(); return
-			if _steer_l_id == -1 and _hit_control(btn_steer_left, pos, 16.0):
+			if _steer_l_id == -1 and _hit_control(btn_steer_left, pos, 18.0):
 				_steer_l_id = ev.index; _push_drive_inputs(); return
-			if _steer_r_id == -1 and _hit_control(btn_steer_right, pos, 16.0):
+			if _steer_r_id == -1 and _hit_control(btn_steer_right, pos, 18.0):
 				_steer_r_id = ev.index; _push_drive_inputs(); return
 			return
-		# On-foot simultaneous multitouch
+		# On-foot simultaneous multitouch (buttons always take priority over camera!)
 		if _jump_finger_id == -1 and _hit_control(btn_jump_visual, pos, 18.0):
 			_jump_finger_id = ev.index
 			btn_jump_visual.add_theme_stylebox_override("panel", _style_jump_on)
@@ -494,13 +540,15 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 			_run_finger_id = ev.index
 			_set_run_toggled(not _run_toggled)
 			return
-		var vp_size: Vector2 = get_viewport().get_visible_rect().size
-		if _move_finger_id == -1 and pos.x < vp_size.x * 0.45 and pos.y > vp_size.y * 0.24:
+		# Fixed comfortable bottom-left joystick hit circle (never hijacks mid-screen or top buttons!)
+		if _move_finger_id == -1 and _hit_control(joystick_base, pos, 44.0):
 			_move_finger_id = ev.index
-			_refresh_joystick_home()
+			_joystick_center = joystick_base.get_global_rect().get_center()
 			_update_joystick(pos)
 			return
-		if _look_finger_id == -1 and pos.x >= vp_size.x * 0.45:
+		# Right half reserved cleanly for smooth horizontal & vertical camera rotation
+		var vp_size: Vector2 = get_viewport().get_visible_rect().size
+		if _look_finger_id == -1 and pos.x >= vp_size.x * 0.48:
 			_look_finger_id = ev.index
 			look_hint.modulate.a = 0.2
 			return
@@ -525,7 +573,7 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 
 
 func _handle_screen_drag(ev: InputEventScreenDrag) -> void:
-	if _active_vehicle != null:
+	if _active_vehicle != null or (_pause_overlay != null and _pause_overlay.visible):
 		return
 	if ev.index == _move_finger_id:
 		_update_joystick(_to_canvas(ev.position))
@@ -538,9 +586,7 @@ func _handle_desktop_mouse_button(ev: InputEventMouseButton) -> void:
 		return
 	var pos: Vector2 = _to_canvas(ev.position)
 	if ev.pressed:
-		if _hit_control(btn_shadows, pos, 2.0) or _hit_control(btn_cap, pos, 2.0) or _hit_control(btn_map, pos, 4.0):
-			return
-		if _hit_control(btn_enter_vehicle, pos, 4.0) or _hit_control(btn_exit_vehicle, pos, 4.0):
+		if _is_blocked_by_hud(pos):
 			return
 		if _active_vehicle != null:
 			if _hit_control(btn_gas, pos, 6.0): _mouse_drive_action = "gas"; _push_drive_inputs(); return
@@ -556,12 +602,14 @@ func _handle_desktop_mouse_button(ev: InputEventMouseButton) -> void:
 		if _hit_control(btn_run_visual, pos, 6.0):
 			_set_run_toggled(not _run_toggled)
 			return
-		if _hit_control(joystick_base, pos, 20.0):
+		if _hit_control(joystick_base, pos, 28.0):
 			_mouse_move_active = true
-			_refresh_joystick_home()
+			_joystick_center = joystick_base.get_global_rect().get_center()
 			_update_joystick(pos)
 			return
-		_mouse_look_active = true
+		var vp_size: Vector2 = get_viewport().get_visible_rect().size
+		if pos.x >= vp_size.x * 0.48:
+			_mouse_look_active = true
 	else:
 		if _mouse_drive_action != "":
 			_mouse_drive_action = ""
@@ -574,7 +622,7 @@ func _handle_desktop_mouse_button(ev: InputEventMouseButton) -> void:
 
 
 func _handle_desktop_mouse_motion(ev: InputEventMouseMotion) -> void:
-	if _active_vehicle != null:
+	if _active_vehicle != null or (_pause_overlay != null and _pause_overlay.visible):
 		return
 	if _mouse_move_active:
 		_update_joystick(_to_canvas(ev.position))
@@ -586,8 +634,15 @@ func _update_joystick(canvas_pos: Vector2) -> void:
 	var offset: Vector2 = canvas_pos - _joystick_center
 	var clamped: Vector2 = offset.limit_length(joystick_radius)
 	_place_knob(clamped)
-	var norm: Vector2 = clamped / joystick_radius
-	_move_vec = Vector2.ZERO if norm.length() < joystick_deadzone else norm
+	var raw: Vector2 = clamped / joystick_radius
+	var mag: float = raw.length()
+	if mag < joystick_deadzone:
+		_move_vec = Vector2.ZERO
+	else:
+		# Remap [deadzone..1] -> [0..1] smoothly with gentle exponential curve for natural walk/run control
+		var remapped: float = clampf((mag - joystick_deadzone) / (1.0 - joystick_deadzone), 0.0, 1.0)
+		var curved: float = pow(remapped, 1.32)
+		_move_vec = raw.normalized() * curved
 	if _player != null:
 		_player.call("set_move_input", _move_vec)
 

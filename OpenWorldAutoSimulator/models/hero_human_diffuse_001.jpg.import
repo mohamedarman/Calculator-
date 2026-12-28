@@ -8,7 +8,7 @@ metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "e947e49c7bc78e28bc8eb698cf5e6c11"
+"md5": "61830cfdeb8e93db4539332648d62dba"
 }
 
 [deps]
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/hero_human_diffuse_001.jpg-6aef6ea7c0a685766c
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

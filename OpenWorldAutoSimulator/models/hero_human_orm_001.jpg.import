@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ca6t0gkp7mgxu"
-path="res://.godot/imported/hero_human_orm_001.jpg-4786a7b505f5ec9c1de1af92c9fff87a.ctex"
+path.s3tc="res://.godot/imported/hero_human_orm_001.jpg-4786a7b505f5ec9c1de1af92c9fff87a.s3tc.ctex"
+path.etc2="res://.godot/imported/hero_human_orm_001.jpg-4786a7b505f5ec9c1de1af92c9fff87a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9573a161b4450e329a8c09898006f9df"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/hero_human_orm_001.jpg"
-dest_files=["res://.godot/imported/hero_human_orm_001.jpg-4786a7b505f5ec9c1de1af92c9fff87a.ctex"]
+dest_files=["res://.godot/imported/hero_human_orm_001.jpg-4786a7b505f5ec9c1de1af92c9fff87a.s3tc.ctex", "res://.godot/imported/hero_human_orm_001.jpg-4786a7b505f5ec9c1de1af92c9fff87a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
