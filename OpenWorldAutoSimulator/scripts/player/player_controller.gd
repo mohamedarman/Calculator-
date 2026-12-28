@@ -110,9 +110,9 @@ func _physics_process(delta: float) -> void:
 			velocity.y = move_toward(velocity.y, 0.0, 14.0 * delta)
 		_jump_queued = false
 		move_and_slide()
-		var bob: float = sin(_swim_time * 3.2) * 0.045
+		var bob: float = sin(_swim_time * 3.2) * 0.04
 		var is_moving: bool = move_dir.length_squared() > 0.01
-		var target_vis_y: float = (-0.88 if is_moving else -1.08) + bob
+		var target_vis_y: float = (-0.54 if is_moving else -0.66) + bob
 		visual.position.y = lerpf(visual.position.y, target_vis_y, 8.0 * delta)
 		if _ripple_ring != null:
 			_ripple_ring.visible = true

@@ -178,13 +178,19 @@ func enter_vehicle() -> void:
 	_enter_bounce = 1.0
 	if is_inside_tree():
 		_apply_camera_active(true)
-	if _rider_anim != null:
-		var clip: String = "sit_bike" if vehicle_kind == "bike" else "sit_car"
-		if _rider_anim.has_animation(clip):
-			var a: Animation = _rider_anim.get_animation(clip)
-			if a != null:
-				a.loop_mode = Animation.LOOP_LINEAR
-			_rider_anim.play(clip, 0.12)
+	if rider_mesh != null:
+		if rider_mesh.has_method("play_clip"):
+			rider_mesh.call("play_clip", "sit_bike" if vehicle_kind == "bike" else "sit_car", 0.08)
+		else:
+			if _rider_anim == null:
+				_rider_anim = _find_anim_player(rider_mesh)
+			if _rider_anim != null:
+				var clip: String = "sit_bike" if vehicle_kind == "bike" else "sit_car"
+				if _rider_anim.has_animation(clip):
+					var a: Animation = _rider_anim.get_animation(clip)
+					if a != null:
+						a.loop_mode = Animation.LOOP_LINEAR
+					_rider_anim.play(clip, 0.12)
 
 
 func exit_vehicle() -> Vector3:

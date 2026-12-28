@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/vehicles/vehicle_controller.gd" id="1_vc"]
 [ext_resource type="PackedScene" path="res://models/sport_bike.glb" id="2_bike"]
-[ext_resource type="PackedScene" path="res://models/hero_human.glb" id="3_hero"]
+[ext_resource type="PackedScene" path="res://scenes/player/human_character.tscn" id="3_hero"]
 
 [sub_resource type="BoxShape3D" id="Shape_Bike"]
 size = Vector3(0.78, 1.32, 2.04)
@@ -40,7 +40,7 @@ shape = SubResource("Shape_Bike")
 [node name="Model" parent="Visual" instance=ExtResource("2_bike")]
 
 [node name="Rider" parent="Visual" instance=ExtResource("3_hero")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.42, 0.16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.44, 0.22)
 visible = false
 
 [node name="BrakeLightL" type="MeshInstance3D" parent="Visual"]

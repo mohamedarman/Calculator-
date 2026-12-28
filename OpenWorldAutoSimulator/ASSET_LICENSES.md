@@ -55,3 +55,8 @@ Source: **Poly Haven (`polyhaven.com`)**
 
 - **OpenStreetMap contributors** (`ODbL 1.0`) — road network layout inspiration (`resources/osm/kattumannarkoil_osm.json`). In-game credit displayed at bottom of HUD.
 - **Town & Business Names** — all fictional (`Marudham`, `Ponni Silks`, `Kaveri`, `Cholan`, `Delta Diner`, `Marudham Lodge`).
+
+## 5. Playable Cartoon Boy Character (`cartoon_boy_builder.gd`)
+
+- **Source:** User-supplied procedural Three.js HTML geometry script and turnaround reference image (translated directly to Godot 4 `SphereMesh` / `CylinderMesh` / `CapsuleMesh` primitives with `AnimationPlayer` clips in `scripts/player/human_animator.gd`).
+- **License / IP Notice:** This is **not** an officially licensed Futabasha / Shin-Ei Animation asset. Verify character likeness rights before commercial publication or public app-store distribution.

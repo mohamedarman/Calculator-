@@ -1,10 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://models/hero_human.glb" id="1_hero"]
-[ext_resource type="Script" path="res://scripts/player/human_animator.gd" id="2_anim"]
+[ext_resource type="Script" path="res://scripts/player/human_animator.gd" id="1_anim"]
 
 [node name="HumanCharacter" type="Node3D"]
-script = ExtResource("2_anim")
-
-[node name="Model" parent="." instance=ExtResource("1_hero")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+script = ExtResource("1_anim")
