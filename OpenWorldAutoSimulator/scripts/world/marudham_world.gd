@@ -75,23 +75,28 @@ func _init_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky: Sky = Sky.new()
 	var pano: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
-	pano.panorama = load(TEX_DIR + "tex_sky_kmk.png") as Texture2D
+	var hdri: Texture2D = load("res://textures/pbr/belfast_sunset_puresky_1k.hdr") as Texture2D
+	pano.panorama = hdri if hdri != null else load(TEX_DIR + "tex_sky_kmk.png") as Texture2D
 	sky.sky_material = pano
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.38
+	env.ambient_light_energy = 0.36
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.72
+	env.tonemap_exposure = 0.66
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.72, 0.77, 0.79, 1.0)
-	env.fog_density = 0.0014 # gentle atmospheric haze suitable for both street level and whole-map aerial view
-	env.fog_sky_affect = 0.12
+	env.fog_light_color = Color(0.84, 0.70, 0.56, 1.0)
+	env.fog_density = 0.0011
+	env.fog_sky_affect = 0.14
 	world_env.environment = env
 
-	sun_light.light_color = Color(1.0, 0.94, 0.84, 1.0)
-	sun_light.light_energy = 0.92
+	sun_light.rotation_degrees = Vector3(-19.0, -34.0, 0.0)
+	sun_light.light_color = Color(1.0, 0.80, 0.56, 1.0)
+	sun_light.light_energy = 0.96
 	sun_light.shadow_enabled = true
-	sun_light.directional_shadow_max_distance = 135.0
+	sun_light.shadow_blur = 1.4
+	sun_light.directional_shadow_max_distance = 160.0
 
 
 func _load_tex(fname: String) -> Texture2D:
@@ -100,34 +105,38 @@ func _load_tex(fname: String) -> Texture2D:
 
 func _init_materials() -> void:
 	_mat_road = StandardMaterial3D.new()
-	_mat_road.albedo_texture = _load_tex("tex_road_albedo.png")
+	_mat_road.albedo_texture = load("res://textures/pbr/asphalt_02_diff_1k.jpg") as Texture2D
+	_mat_road.albedo_color = Color(0.56, 0.56, 0.58, 1.0)
 	_mat_road.normal_enabled = true
-	_mat_road.normal_texture = _load_tex("tex_road_normal.png")
-	_mat_road.normal_scale = 0.28
-	_mat_road.roughness = 0.94
-	_mat_road.uv1_scale = Vector3(1.0, 10.0, 1.0)
+	_mat_road.normal_texture = load("res://textures/pbr/asphalt_02_nor_1k.jpg") as Texture2D
+	_mat_road.normal_scale = 0.85
+	_mat_road.roughness_texture = load("res://textures/pbr/asphalt_02_rough_1k.jpg") as Texture2D
+	_mat_road.roughness = 0.72
+	_mat_road.metallic = 0.08
+	_mat_road.uv1_scale = Vector3(1.2, 6.0, 1.0)
 
 	_mat_road_flat = StandardMaterial3D.new()
-	_mat_road_flat.albedo_texture = _load_tex("tex_road_albedo.png")
-	_mat_road_flat.albedo_color = Color(0.92, 0.91, 0.89, 1.0)
-	_mat_road_flat.roughness = 0.95
+	_mat_road_flat.albedo_texture = load("res://textures/pbr/asphalt_02_diff_1k.jpg") as Texture2D
+	_mat_road_flat.albedo_color = Color(0.62, 0.62, 0.64, 1.0)
+	_mat_road_flat.roughness = 0.78
 
 	_mat_ground = StandardMaterial3D.new()
-	_mat_ground.albedo_texture = _load_tex("tex_ground_albedo.png")
-	_mat_ground.normal_enabled = true
-	_mat_ground.normal_texture = _load_tex("tex_ground_normal.png")
-	_mat_ground.normal_scale = 0.55
+	_mat_ground.albedo_texture = load("res://textures/pbr/aerial_grass_rock_diff_1k.jpg") as Texture2D
+	_mat_ground.albedo_color = Color(0.84, 0.80, 0.68, 1.0)
 	_mat_ground.roughness = 0.96
-	_mat_ground.uv1_scale = Vector3(72.0, 72.0, 1.0)
+	_mat_ground.uv1_scale = Vector3(48.0, 48.0, 1.0)
 
 	_mat_paddy_mm = _flat_mat(Color.WHITE, 0.95)
 	_mat_paddy_mm.vertex_color_use_as_albedo = true
 
 	_mat_sidewalk = StandardMaterial3D.new()
-	_mat_sidewalk.albedo_color = Color(0.76, 0.74, 0.70, 1.0)
-	_mat_sidewalk.albedo_texture = _load_tex("tex_sidewalk_albedo.png")
-	_mat_sidewalk.roughness = 0.94
-	_mat_sidewalk.uv1_scale = Vector3(2.0, 14.0, 1.0)
+	_mat_sidewalk.albedo_texture = load("res://textures/pbr/concrete_pavers_02_diff_1k.jpg") as Texture2D
+	_mat_sidewalk.albedo_color = Color(0.84, 0.80, 0.74, 1.0)
+	_mat_sidewalk.normal_enabled = true
+	_mat_sidewalk.normal_texture = load("res://textures/pbr/concrete_pavers_02_nor_1k.jpg") as Texture2D
+	_mat_sidewalk.normal_scale = 0.65
+	_mat_sidewalk.roughness = 0.88
+	_mat_sidewalk.uv1_scale = Vector3(1.6, 18.0, 1.0)
 
 	_mat_stone = StandardMaterial3D.new()
 	_mat_stone.albedo_texture = _load_tex("tex_temple_stone.png")
@@ -321,34 +330,36 @@ func _build_whole_town() -> void:
 	# 4. All 3 ponds / tanks matching the uploaded map layout (all with water-edge barriers!)
 	_build_all_ponds(world_root)
 
-	# 5. Hero landmarks: Temple complex (grand compound + arch + 7-tier gopuram + inner mandapams)
-	_build_temple_arch(world_root, Vector3(-9.0, 0.0, -14.0))
-	_build_detailed_gopuram(world_root, Vector3(-48.0, 0.0, -14.0))
-	_build_grand_temple_compound(world_root)
+	# 5. Real CC0 3D Hero Landmarks: South Indian Temple complex & Bus Stand
+	_spawn_glb_prop(world_root, "res://models/temple_complex.glb", Vector3(-73.0, 0.0, -14.0), 90.0, Vector3.ONE, Vector3(24.0, 22.0, 44.0), Vector3(-11.0, 11.0, 0.0))
+	_build_temple_arch(world_root, Vector3(-10.5, 0.0, -14.0))
+	_spawn_glb_prop(world_root, "res://models/bus_stand.glb", Vector3(17.5, 0.0, 4.0), 0.0, Vector3.ONE, Vector3(12.0, 5.5, 25.0), Vector3(1.5, 2.75, 0.0))
 
-	# 6. Hero street east & west buildings + Marudham Bus Stand
-	_build_bus_stand(world_root, Vector3(16.0, 0.0, 4.0))
-	_build_shop_row(world_root, Vector3(10.8, 0.0, -30.0), -90.0, ["sign_kaveri.png", "sign_vannam.png"])
-	_build_shop_row(world_root, Vector3(10.8, 0.0, 34.0), -90.0, ["sign_cholan.png", "sign_delta.png"])
-	_build_modern_tn_house(world_root, Vector3(-13.5, 0.0, -29.0), 90.0, Color(0.20, 0.60, 0.56, 1.0), Color(0.84, 0.40, 0.18, 1.0), Color(0.82, 0.72, 0.72, 1.0))
-	_build_tiled_house(world_root, Vector3(-13.5, 0.0, -42.5), 90.0, Color(0.84, 0.76, 0.60, 1.0), Color(0.76, 0.68, 0.56, 1.0))
-	_build_modern_tn_house(world_root, Vector3(-13.5, 0.0, -1.0), 90.0, Color(0.84, 0.78, 0.66, 1.0), Color(0.74, 0.28, 0.22, 1.0), Color(0.80, 0.76, 0.70, 1.0))
-	_build_shop_row(world_root, Vector3(-11.0, 0.0, 14.0), 90.0, ["sign_ponni.png", "sign_kaveri.png"])
-	_build_tiled_house(world_root, Vector3(-13.5, 0.0, 29.0), 90.0, Color(0.80, 0.70, 0.58, 1.0), Color(0.70, 0.62, 0.52, 1.0))
-	_build_modern_tn_house(world_root, Vector3(-13.5, 0.0, 42.5), 90.0, Color(0.66, 0.76, 0.72, 1.0), Color(0.78, 0.60, 0.28, 1.0), Color(0.76, 0.74, 0.68, 1.0))
+	# 6. Real CC0 3D Hero Street buildings (east & west — clear of main road x=[-5..+5] and Temple Lane z=[-18..-10])
+	_spawn_glb_prop(world_root, "res://models/indian_shop_row.glb", Vector3(14.5, 0.0, -28.0), -90.0, Vector3.ONE, Vector3(14.0, 8.0, 7.0), Vector3(0.0, 4.0, 0.0))
+	_spawn_glb_prop(world_root, "res://models/indian_kirana.glb", Vector3(13.0, 0.0, -44.0), -90.0, Vector3.ONE, Vector3(5.0, 4.5, 4.5), Vector3(0.0, 2.25, 0.0))
+	_spawn_glb_prop(world_root, "res://models/indian_shop_row.glb", Vector3(14.5, 0.0, 32.0), -90.0, Vector3.ONE, Vector3(14.0, 8.0, 7.0), Vector3(0.0, 4.0, 0.0))
+	_spawn_glb_prop(world_root, "res://models/indian_house.glb", Vector3(15.5, 0.0, 47.0), -90.0, Vector3.ONE, Vector3(9.0, 9.0, 8.5), Vector3(0.0, 4.5, 0.0))
 
-	# 7. Additional whole-map fictional landmarks (Marudham Lodge on east avenue, Delta Diner on NW highway)
+	_spawn_glb_prop(world_root, "res://models/indian_house.glb", Vector3(-14.5, 0.0, -29.0), 90.0, Vector3.ONE, Vector3(9.0, 9.0, 8.5), Vector3(0.0, 4.5, 0.0))
+	_spawn_glb_prop(world_root, "res://models/indian_village_house.glb", Vector3(-14.5, 0.0, -43.5), 90.0, Vector3.ONE, Vector3(8.5, 5.5, 7.5), Vector3(0.0, 2.75, 0.0))
+	_spawn_glb_prop(world_root, "res://models/indian_house.glb", Vector3(-14.5, 0.0, -1.0), 90.0, Vector3.ONE, Vector3(9.0, 9.0, 8.5), Vector3(0.0, 4.5, 0.0))
+	_spawn_glb_prop(world_root, "res://models/indian_shop_row.glb", Vector3(-14.0, 0.0, 15.0), 90.0, Vector3.ONE, Vector3(14.0, 8.0, 7.0), Vector3(0.0, 4.0, 0.0))
+	_spawn_glb_prop(world_root, "res://models/indian_village_house.glb", Vector3(-14.5, 0.0, 31.0), 90.0, Vector3.ONE, Vector3(8.5, 5.5, 7.5), Vector3(0.0, 2.75, 0.0))
+	_spawn_glb_prop(world_root, "res://models/indian_house.glb", Vector3(-14.5, 0.0, 44.0), 90.0, Vector3.ONE, Vector3(9.0, 9.0, 8.5), Vector3(0.0, 4.5, 0.0))
+
+	# 7. Highway crisp lane markings, black-and-white curbs, streetlights & traffic signals
+	_build_highway_details(world_root)
+
+	# 8. Additional whole-map fictional landmarks (Marudham Lodge on east avenue, Delta Diner on NW highway)
 	_build_marudham_lodge(world_root, Vector3(162.0, 0.0, 18.0))
 	_build_delta_diner(world_root, Vector3(-145.0, 0.0, -328.0))
-
-	# 8. Hero street electric poles, overhead wires & parked vehicles
-	_build_electric_poles_and_wires(world_root)
-	_build_street_vehicles(world_root)
 
 	# 9. Batched whole-town residential blocks (~200+ houses across Vellaiyur, Kizhakkur, East Ave, Kurunji)
 	_build_batched_town_houses(world_root)
 
-	# 10. Batched coconut palms (2 LODs) & rain/neem shade trees across the whole map
+	# 10. Real CC0 palms & banyan trees framing hero street, temple & all 3 ponds + batched distant groves
+	_build_hero_glb_trees(world_root)
 	_build_whole_map_foliage(world_root)
 
 	# 11. Subtle town perimeter boundary corner walls (full walkable world enclosed at ±340 x ±380 m)
@@ -490,15 +501,25 @@ func _build_all_ponds(parent: Node3D) -> void:
 	var bank_stone: StandardMaterial3D = _mat_stone.duplicate() as StandardMaterial3D
 	bank_stone.uv1_scale = Vector3(8.0, 0.6, 1.0)
 	var bund_mat: StandardMaterial3D = _flat_mat(Color(0.32, 0.36, 0.24, 1.0), 0.95)
-	var water_mat_deep: StandardMaterial3D = _flat_mat(Color(0.08, 0.28, 0.42, 0.90), 0.16, 0.12)
-	water_mat_deep.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var water_mat_deep: ShaderMaterial = ShaderMaterial.new()
+	water_mat_deep.shader = load("res://materials/pond_water.gdshader") as Shader
 	for pd: Dictionary in MarudhamMapData.get_ponds():
 		var r: Rect2 = pd["rect"] as Rect2
 		var cx: float = r.position.x + r.size.x * 0.5
 		var cz: float = r.position.y + r.size.y * 0.5
 		var is_tank: bool = str(pd["style"]) == "tank"
-		# Translucent water surface at y = 0.14 (swimmable — no invisible barrier wall!)
-		_add_box(parent, Vector3(r.size.x, 0.28, r.size.y), Vector3(cx, 0.0, cz), water_mat_deep, Vector3.ZERO, false)
+		# Animated 3D water surface with ripples, sky reflection & golden sun sparkle at y = WATER_SURFACE_Y
+		var wpm: PlaneMesh = PlaneMesh.new()
+		wpm.size = Vector2(r.size.x, r.size.y)
+		wpm.subdivide_width = 18
+		wpm.subdivide_depth = 18
+		var wmi: MeshInstance3D = MeshInstance3D.new()
+		wmi.name = str(pd["name"]) + "Water"
+		wmi.mesh = wpm
+		wmi.material_override = water_mat_deep
+		wmi.position = Vector3(cx, MarudhamMapData.WATER_SURFACE_Y, cz)
+		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(wmi)
 		var em_mat: Material = bank_stone if is_tank else bund_mat
 		var wall_h: float = 0.46 if is_tank else 0.34
 		var wall_t: float = 1.2 if is_tank else 2.2
@@ -1062,3 +1083,110 @@ func _spawn_mm_colored(parent: Node3D, node_name: String, mesh: Mesh, mat: Mater
 	mmi.visibility_range_begin = vr_begin
 	mmi.visibility_range_end = vr_end
 	parent.add_child(mmi)
+
+
+var _glb_cache: Dictionary = {}
+
+
+func _get_glb(path: String) -> PackedScene:
+	if not _glb_cache.has(path):
+		_glb_cache[path] = load(path) as PackedScene
+	return _glb_cache[path] as PackedScene
+
+
+func _spawn_glb_prop(parent: Node3D, path: String, pos: Vector3, yaw_deg: float, scl: Vector3 = Vector3.ONE, col_size: Vector3 = Vector3.ZERO, col_offset: Vector3 = Vector3.ZERO) -> Node3D:
+	var ps: PackedScene = _get_glb(path)
+	if ps == null:
+		return null
+	var inst: Node3D = ps.instantiate() as Node3D
+	if inst == null:
+		return null
+	inst.position = pos
+	inst.rotation_degrees.y = yaw_deg
+	inst.scale = scl
+	parent.add_child(inst)
+	if col_size.x > 0.01 and col_size.y > 0.01 and col_size.z > 0.01:
+		var world_off: Vector3 = col_offset.rotated(Vector3.UP, deg_to_rad(yaw_deg))
+		_add_batch_col_box(col_size, pos + world_off, yaw_deg)
+	return inst
+
+
+func _build_highway_details(parent: Node3D) -> void:
+	# 1. Crisp dashed white highway lane markings along central N-S road & main E-W crossroad
+	var dash_mat: StandardMaterial3D = _flat_mat(Color(0.92, 0.91, 0.86, 1.0), 0.72)
+	var dash_tfs: Array[Transform3D] = []
+	for z_i: int in range(-32, 33):
+		var zc: float = float(z_i) * 8.0
+		if absf(zc - 56.0) < 5.5 or absf(zc + 58.0) < 5.5:
+			continue
+		dash_tfs.append(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.072, zc)))
+	var dash_mesh: BoxMesh = BoxMesh.new()
+	dash_mesh.size = Vector3(0.20, 0.016, 3.6)
+	dash_mesh.material = dash_mat
+	_spawn_mm(parent, "HighwayCenterDashes", dash_mesh, dash_tfs, false, 0.0, 260.0)
+
+	# 2. Black-and-white striped Indian roadside curb blocks along hero highway (split at Temple Lane z=[-18..-10])
+	var curb_w_tfs: Array[Transform3D] = []
+	var curb_b_tfs: Array[Transform3D] = []
+	for zi: int in range(-45, 45):
+		var zc: float = float(zi) * 2.4
+		if absf(zc - 56.0) < 6.0 or absf(zc + 58.0) < 6.0:
+			continue
+		# East curb
+		if zi % 2 == 0:
+			curb_w_tfs.append(Transform3D(Basis.IDENTITY, Vector3(5.05, 0.09, zc)))
+		else:
+			curb_b_tfs.append(Transform3D(Basis.IDENTITY, Vector3(5.05, 0.09, zc)))
+		# West curb (leave Temple Lane entrance open!)
+		if zc > -18.5 and zc < -9.5:
+			continue
+		if zi % 2 == 0:
+			curb_b_tfs.append(Transform3D(Basis.IDENTITY, Vector3(-5.05, 0.09, zc)))
+		else:
+			curb_w_tfs.append(Transform3D(Basis.IDENTITY, Vector3(-5.05, 0.09, zc)))
+	var cb_w: BoxMesh = BoxMesh.new(); cb_w.size = Vector3(0.24, 0.14, 2.38); cb_w.material = _flat_mat(Color(0.88, 0.87, 0.84, 1.0), 0.85)
+	var cb_b: BoxMesh = BoxMesh.new(); cb_b.size = Vector3(0.24, 0.14, 2.38); cb_b.material = _flat_mat(Color(0.14, 0.14, 0.15, 1.0), 0.85)
+	_spawn_mm(parent, "CurbsWhite", cb_w, curb_w_tfs, false, 0.0, 180.0)
+	_spawn_mm(parent, "CurbsBlack", cb_b, curb_b_tfs, false, 0.0, 180.0)
+
+	# 3. Real CC0 double-arm streetlights along sidewalks (clear of drivable road x=[-5..+5])
+	for lz: float in [-46.0, -24.0, 2.0, 26.0, 48.0, 74.0]:
+		_spawn_glb_prop(parent, "res://models/street_lamp.glb", Vector3(6.8, 0.0, lz), 90.0, Vector3.ONE)
+		_spawn_glb_prop(parent, "res://models/street_lamp.glb", Vector3(-6.8, 0.0, lz), 90.0, Vector3.ONE)
+
+	# 4. Real CC0 traffic signals at main crossroads (z = 56 & z = -58)
+	_spawn_glb_prop(parent, "res://models/traffic_light.glb", Vector3(6.6, 0.0, 49.5), 180.0, Vector3.ONE)
+	_spawn_glb_prop(parent, "res://models/traffic_light.glb", Vector3(-6.6, 0.0, 62.5), 0.0, Vector3.ONE)
+	_spawn_glb_prop(parent, "res://models/traffic_light.glb", Vector3(6.6, 0.0, -51.5), 180.0, Vector3.ONE)
+
+
+func _build_hero_glb_trees(parent: Node3D) -> void:
+	# Real CC0 coconut palms & lush banyan trees along Temple Lane, Hero Street & Pond banks!
+	var palm_spots: Array[Vector3] = [
+		Vector3(-22.0, 0.0, -23.0), Vector3(-34.0, 0.0, -23.0), Vector3(-44.0, 0.0, -24.0),
+		Vector3(-22.0, 0.0, -5.0), Vector3(-36.0, 0.0, -5.0),
+		Vector3(24.0, 0.0, -18.0), Vector3(26.0, 0.0, 20.0),
+		# Pond 1 Main Tank framing palms (visible while swimming toward temple!)
+		Vector3(10.0, 0.0, 70.0), Vector3(24.0, 0.0, 68.0), Vector3(44.0, 0.0, 68.0),
+		Vector3(62.0, 0.0, 82.0), Vector3(62.0, 0.0, 106.0), Vector3(46.0, 0.0, 121.0),
+		Vector3(22.0, 0.0, 122.0),
+		# Pond 2 & Pond 3 banks
+		Vector3(-24.0, 0.0, 118.0), Vector3(-74.0, 0.0, 128.0),
+		Vector3(156.0, 0.0, -214.0), Vector3(178.0, 0.0, -230.0),
+	]
+	for i: int in range(palm_spots.size()):
+		var p: Vector3 = palm_spots[i]
+		var sc: float = 0.92 + float(i % 4) * 0.11
+		_spawn_glb_prop(parent, "res://models/coconut_palm.glb", p, float(i * 53), Vector3(sc, sc, sc))
+
+	var banyan_spots: Array[Vector3] = [
+		Vector3(-42.0, 0.0, 18.0), Vector3(-54.0, 0.0, 24.0),
+		Vector3(28.0, 0.0, -36.0), Vector3(30.0, 0.0, 42.0),
+		Vector3(-18.0, 0.0, 74.0), Vector3(64.0, 0.0, 72.0),
+		Vector3(-34.0, 0.0, 160.0),
+	]
+	for i: int in range(banyan_spots.size()):
+		var bp: Vector3 = banyan_spots[i]
+		var bsc: float = 0.95 + float(i % 3) * 0.15
+		_spawn_glb_prop(parent, "res://models/banyan_tree.glb", bp, float(i * 77), Vector3(bsc, bsc, bsc))
+

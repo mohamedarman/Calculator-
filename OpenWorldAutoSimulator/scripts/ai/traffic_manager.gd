@@ -424,41 +424,72 @@ func _update_agent(ag: Dictionary, self_idx: int, player_pos: Vector3, delta: fl
 	node.position.y = 0.065
 
 
-func _make_car_visual(col: Color) -> Node3D:
+const TRAFFIC_CAR_MODELS: Array[String] = [
+	"res://models/sedan_navy.glb",
+	"res://models/sedan_burgundy.glb",
+	"res://models/auto_rickshaw.glb",
+]
+const TRAFFIC_BIKE_MODEL: String = "res://models/sport_bike.glb"
+const TRAFFIC_RIDER_MODEL: String = "res://models/hero_human.glb"
+var _cached_car_scenes: Array[PackedScene] = []
+var _cached_bike_scene: PackedScene = null
+var _cached_rider_scene: PackedScene = null
+
+
+func _ensure_traffic_models() -> void:
+	if _cached_car_scenes.is_empty():
+		for p: String in TRAFFIC_CAR_MODELS:
+			var ps: PackedScene = load(p) as PackedScene
+			if ps != null:
+				_cached_car_scenes.append(ps)
+	if _cached_bike_scene == null:
+		_cached_bike_scene = load(TRAFFIC_BIKE_MODEL) as PackedScene
+	if _cached_rider_scene == null:
+		_cached_rider_scene = load(TRAFFIC_RIDER_MODEL) as PackedScene
+
+
+func _make_car_visual(_col: Color) -> Node3D:
+	_ensure_traffic_models()
 	var root_n: Node3D = Node3D.new()
-	var body_mat: StandardMaterial3D = StandardMaterial3D.new()
-	body_mat.albedo_color = col
-	body_mat.roughness = 0.40
-	var b_mesh: BoxMesh = BoxMesh.new(); b_mesh.size = Vector3(1.75, 0.68, 3.7); b_mesh.material = body_mat
-	var c_mesh: BoxMesh = BoxMesh.new(); c_mesh.size = Vector3(1.5, 0.56, 1.9); c_mesh.material = body_mat
-	var g_mesh: BoxMesh = BoxMesh.new(); g_mesh.size = Vector3(1.56, 0.40, 1.98); g_mesh.material = _mat_glass
-	var w_mesh: CylinderMesh = CylinderMesh.new(); w_mesh.top_radius = 0.32; w_mesh.bottom_radius = 0.32; w_mesh.height = 0.24; w_mesh.radial_segments = 8; w_mesh.material = _mat_dark
-	_add_mi(root_n, b_mesh, Vector3(0.0, 0.66, 0.0), Vector3.ZERO, true)
-	_add_mi(root_n, c_mesh, Vector3(0.0, 1.24, 0.16), Vector3.ZERO, false)
-	_add_mi(root_n, g_mesh, Vector3(0.0, 1.22, 0.16), Vector3.ZERO, false)
-	for wp: Vector3 in [Vector3(-0.88, 0.32, -1.1), Vector3(0.88, 0.32, -1.1), Vector3(-0.88, 0.32, 1.1), Vector3(0.88, 0.32, 1.1)]:
-		_add_mi(root_n, w_mesh, wp, Vector3(0.0, 0.0, 90.0), false)
-	var lm: BoxMesh = BoxMesh.new(); lm.size = Vector3(0.26, 0.14, 0.08); lm.material = _mat_headlight
-	_add_mi(root_n, lm, Vector3(-0.56, 0.72, -1.85), Vector3.ZERO, false)
-	_add_mi(root_n, lm, Vector3(0.56, 0.72, -1.85), Vector3.ZERO, false)
+	if not _cached_car_scenes.is_empty():
+		var ps: PackedScene = _cached_car_scenes[_rng.randi_range(0, _cached_car_scenes.size() - 1)]
+		var inst: Node3D = ps.instantiate() as Node3D
+		if inst != null:
+			root_n.add_child(inst)
+			return root_n
 	return root_n
 
 
-func _make_bike_visual(col: Color) -> Node3D:
+func _make_bike_visual(_col: Color) -> Node3D:
+	_ensure_traffic_models()
 	var root_n: Node3D = Node3D.new()
-	var t_mat: StandardMaterial3D = StandardMaterial3D.new()
-	t_mat.albedo_color = col
-	t_mat.roughness = 0.42
-	var f_mesh: BoxMesh = BoxMesh.new(); f_mesh.size = Vector3(0.32, 0.38, 1.48); f_mesh.material = t_mat
-	var w_mesh: CylinderMesh = CylinderMesh.new(); w_mesh.top_radius = 0.30; w_mesh.bottom_radius = 0.30; w_mesh.height = 0.14; w_mesh.radial_segments = 8; w_mesh.material = _mat_dark
-	var torso_m: BoxMesh = BoxMesh.new(); torso_m.size = Vector3(0.34, 0.48, 0.22); torso_m.material = _mat_shirt
-	var head_m: BoxMesh = BoxMesh.new(); head_m.size = Vector3(0.22, 0.22, 0.22); head_m.material = _mat_skin
-	_add_mi(root_n, f_mesh, Vector3(0.0, 0.56, 0.0), Vector3.ZERO, true)
-	_add_mi(root_n, w_mesh, Vector3(0.0, 0.30, -0.72), Vector3(0.0, 0.0, 90.0), false)
-	_add_mi(root_n, w_mesh, Vector3(0.0, 0.30, 0.72), Vector3(0.0, 0.0, 90.0), false)
-	_add_mi(root_n, torso_m, Vector3(0.0, 1.12, 0.16), Vector3(-12.0, 0.0, 0.0), false)
-	_add_mi(root_n, head_m, Vector3(0.0, 1.50, 0.10), Vector3.ZERO, false)
+	if _cached_bike_scene != null:
+		var inst: Node3D = _cached_bike_scene.instantiate() as Node3D
+		if inst != null:
+			root_n.add_child(inst)
+	if _cached_rider_scene != null:
+		var rider: Node3D = _cached_rider_scene.instantiate() as Node3D
+		if rider != null:
+			rider.position = Vector3(0.0, 0.42, 0.16)
+			rider.rotation_degrees.y = 180.0
+			root_n.add_child(rider)
+			var ap: AnimationPlayer = _find_ap(rider)
+			if ap != null and ap.has_animation("sit_bike"):
+				var a: Animation = ap.get_animation("sit_bike")
+				if a != null:
+					a.loop_mode = Animation.LOOP_LINEAR
+				ap.play("sit_bike", 0.0)
 	return root_n
+
+
+func _find_ap(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n as AnimationPlayer
+	for c: Node in n.get_children():
+		var f: AnimationPlayer = _find_ap(c)
+		if f != null:
+			return f
+	return null
 
 
 func _add_mi(parent: Node3D, mesh: Mesh, pos: Vector3, rot_deg: Vector3, cast_sh: bool) -> void:

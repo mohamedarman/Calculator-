@@ -101,9 +101,165 @@ func _ready() -> void:
 		exit_vehicle_requested.emit()
 	)
 	_build_landmark_buttons()
+	_build_pro_hud_widgets()
 	_update_fps_buttons()
 	_apply_mode_ui()
 	call_deferred("_refresh_joystick_home")
+
+
+var _speedometer: Control = null
+var _btn_cam_mode: Button = null
+var _nav_label: Label = null
+var _pause_overlay: ColorRect = null
+var _money_panel: PanelContainer = null
+var _btn_pause: Button = null
+
+
+func _build_pro_hud_widgets() -> void:
+	# Sleek translucent dark glass styling on buttons matching reference mobile HUD
+	_style_run_off = _make_circle_style(Color(0.07, 0.08, 0.11, 0.62), Color(0.92, 0.94, 0.96, 0.72), 44)
+	_style_jump_off = _make_circle_style(Color(0.08, 0.14, 0.19, 0.66), Color(0.84, 0.94, 0.98, 0.80), 50)
+	btn_run_visual.add_theme_stylebox_override("panel", _style_run_off)
+	btn_jump_visual.add_theme_stylebox_override("panel", _style_jump_off)
+
+	# 1. Analog circular speedometer (bottom-right above/beside driving controls)
+	_speedometer = Control.new()
+	_speedometer.name = "Speedometer"
+	_speedometer.set_script(load("res://scripts/ui/speedometer.gd"))
+	_speedometer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speedometer.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_speedometer.offset_left = -156.0
+	_speedometer.offset_top = -258.0
+	_speedometer.offset_right = -24.0
+	_speedometer.offset_bottom = -126.0
+	_speedometer.visible = false
+	root_control.add_child(_speedometer)
+
+	# 2. 1P / 3P camera toggle pill (clearly above Brake/Rev pedal with zero overlap!)
+	_btn_cam_mode = Button.new()
+	_btn_cam_mode.name = "BtnCamMode"
+	_btn_cam_mode.text = "CAM 3P"
+	_btn_cam_mode.focus_mode = Control.FOCUS_NONE
+	_btn_cam_mode.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_btn_cam_mode.offset_left = -282.0
+	_btn_cam_mode.offset_top = -224.0
+	_btn_cam_mode.offset_right = -182.0
+	_btn_cam_mode.offset_bottom = -186.0
+	var cam_sb: StyleBoxFlat = StyleBoxFlat.new()
+	cam_sb.bg_color = Color(0.08, 0.10, 0.14, 0.78)
+	cam_sb.border_color = Color(0.90, 0.92, 0.96, 0.70)
+	cam_sb.set_border_width_all(2)
+	cam_sb.set_corner_radius_all(18)
+	_btn_cam_mode.add_theme_stylebox_override("normal", cam_sb)
+	_btn_cam_mode.add_theme_font_size_override("font_size", 14)
+	_btn_cam_mode.visible = false
+	_btn_cam_mode.pressed.connect(func() -> void:
+		if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.has_method("toggle_camera_mode"):
+			_active_vehicle.call("toggle_camera_mode")
+			_btn_cam_mode.text = "CAM 1P" if bool(_active_vehicle.call("is_first_person")) else "CAM 3P"
+	)
+	root_control.add_child(_btn_cam_mode)
+
+	# 3. Navigation indicator pill (top-center-left)
+	var nav_bg: PanelContainer = PanelContainer.new()
+	var nsb: StyleBoxFlat = StyleBoxFlat.new()
+	nsb.bg_color = Color(0.06, 0.08, 0.11, 0.72)
+	nsb.border_color = Color(0.98, 0.80, 0.24, 0.75)
+	nsb.set_border_width_all(1)
+	nsb.set_corner_radius_all(12)
+	nsb.content_margin_left = 12; nsb.content_margin_right = 12
+	nsb.content_margin_top = 4; nsb.content_margin_bottom = 4
+	nav_bg.add_theme_stylebox_override("panel", nsb)
+	nav_bg.position = Vector2(18.0, 122.0)
+	nav_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_nav_label = Label.new()
+	_nav_label.text = "● Go to Temple · -- m"
+	_nav_label.add_theme_font_size_override("font_size", 13)
+	_nav_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56, 1.0))
+	nav_bg.add_child(_nav_label)
+	root_control.add_child(nav_bg)
+
+	# 4. Money display pill + circular Pause button (clear of wider TopRightPanel "Swimming · South Tanks"!)
+	_money_panel = PanelContainer.new()
+	var msb: StyleBoxFlat = StyleBoxFlat.new()
+	msb.bg_color = Color(0.06, 0.08, 0.10, 0.76)
+	msb.border_color = Color(0.32, 0.82, 0.44, 0.75)
+	msb.set_border_width_all(2)
+	msb.set_corner_radius_all(14)
+	msb.content_margin_left = 12; msb.content_margin_right = 12
+	msb.content_margin_top = 4; msb.content_margin_bottom = 4
+	_money_panel.add_theme_stylebox_override("panel", msb)
+	_money_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_money_panel.offset_left = -362.0
+	_money_panel.offset_top = 18.0
+	_money_panel.offset_right = -256.0
+	_money_panel.offset_bottom = 52.0
+	_money_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ml: Label = Label.new()
+	ml.text = "$ 12,500"
+	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ml.add_theme_font_size_override("font_size", 16)
+	ml.add_theme_color_override("font_color", Color(0.46, 0.96, 0.54, 1.0))
+	_money_panel.add_child(ml)
+	root_control.add_child(_money_panel)
+
+	_btn_pause = Button.new()
+	_btn_pause.name = "BtnPause"
+	_btn_pause.text = "||"
+	_btn_pause.focus_mode = Control.FOCUS_NONE
+	_btn_pause.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_btn_pause.offset_left = -244.0
+	_btn_pause.offset_top = 15.0
+	_btn_pause.offset_right = -202.0
+	_btn_pause.offset_bottom = 57.0
+	_btn_pause.add_theme_stylebox_override("normal", _make_circle_style(Color(0.06, 0.08, 0.11, 0.78), Color(0.94, 0.94, 0.96, 0.85), 22))
+	_btn_pause.add_theme_font_size_override("font_size", 15)
+	_btn_pause.pressed.connect(func() -> void:
+		if _pause_overlay != null:
+			_pause_overlay.visible = not _pause_overlay.visible
+	)
+	root_control.add_child(_btn_pause)
+
+	# 5. Clean Pause modal overlay
+	_pause_overlay = ColorRect.new()
+	_pause_overlay.name = "PauseOverlay"
+	_pause_overlay.color = Color(0.02, 0.03, 0.05, 0.72)
+	_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.visible = false
+	var pc: CenterContainer = CenterContainer.new()
+	pc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.add_child(pc)
+	var box: PanelContainer = PanelContainer.new()
+	var bsb: StyleBoxFlat = StyleBoxFlat.new()
+	bsb.bg_color = Color(0.09, 0.11, 0.14, 0.95)
+	bsb.border_color = Color(0.96, 0.80, 0.36, 0.80)
+	bsb.set_border_width_all(2)
+	bsb.set_corner_radius_all(16)
+	bsb.content_margin_left = 28; bsb.content_margin_right = 28
+	bsb.content_margin_top = 20; bsb.content_margin_bottom = 20
+	box.add_theme_stylebox_override("panel", bsb)
+	pc.add_child(box)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	box.add_child(vb)
+	var title_l: Label = Label.new()
+	title_l.text = "PAUSED · MARUDHAM"
+	title_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_l.add_theme_font_size_override("font_size", 20)
+	vb.add_child(title_l)
+	var b_res: Button = Button.new(); b_res.text = "Resume"; b_res.custom_minimum_size = Vector2(180, 38)
+	b_res.pressed.connect(func() -> void: _pause_overlay.visible = false)
+	vb.add_child(b_res)
+	var b_map: Button = Button.new(); b_map.text = "Open Map"; b_map.custom_minimum_size = Vector2(180, 38)
+	b_map.pressed.connect(func() -> void:
+		_pause_overlay.visible = false
+		set_map_open(true)
+	)
+	vb.add_child(b_map)
+	var b_rst: Button = Button.new(); b_rst.text = "Restart Scene"; b_rst.custom_minimum_size = Vector2(180, 38)
+	b_rst.pressed.connect(func() -> void: get_tree().reload_current_scene())
+	vb.add_child(b_rst)
+	root_control.add_child(_pause_overlay)
 
 
 func _build_landmark_buttons() -> void:
@@ -208,6 +364,12 @@ func _apply_mode_ui() -> void:
 	btn_exit_vehicle.visible = not _map_open and driving
 	btn_enter_vehicle.visible = not _map_open and not driving and _nearby_vehicle != null
 	speed_label.visible = not _map_open and driving
+	if _speedometer != null:
+		_speedometer.visible = not _map_open and driving
+	if _btn_cam_mode != null:
+		_btn_cam_mode.visible = not _map_open and driving
+		if driving and _active_vehicle.has_method("is_first_person"):
+			_btn_cam_mode.text = "CAM 1P" if bool(_active_vehicle.call("is_first_person")) else "CAM 3P"
 	landmark_bar.visible = _map_open
 	btn_map.text = "PLAY" if _map_open else "MAP"
 
@@ -220,23 +382,39 @@ func _process(delta: float) -> void:
 		fps_label.text = "MARUDHAM  |  FPS: %d / %s" % [fps, cap_txt]
 		_fps_accum = 0.0
 
+	var ref_pos: Vector3 = Vector3.ZERO
+	var has_pos: bool = false
 	if _active_vehicle != null and is_instance_valid(_active_vehicle):
 		var vpos: Vector3 = _active_vehicle.global_position
 		var vyaw: float = _active_vehicle.rotation.y
+		ref_pos = vpos; has_pos = true
 		minimap.call("update_player", vpos, vyaw)
 		district_label.text = MarudhamMapData.get_district_name(vpos)
 		var kmh: int = int(_active_vehicle.call("get_speed_kmh"))
 		var kind_lbl: String = str(_active_vehicle.get("vehicle_kind")).to_upper()
 		speed_label.text = "%d km/h · %s" % [kmh, kind_lbl]
+		if _speedometer != null:
+			var gear_s: String = str(_active_vehicle.call("get_gear_label")) if _active_vehicle.has_method("get_gear_label") else "1"
+			var rpm_v: float = float(_active_vehicle.call("get_rpm_norm")) if _active_vehicle.has_method("get_rpm_norm") else 0.2
+			_speedometer.call("update_telemetry", kmh, rpm_v, gear_s)
 	elif _player != null and is_instance_valid(_player):
 		var ppos: Vector3 = (_player as Node3D).global_position
+		ref_pos = ppos; has_pos = true
 		var yaw: float = _camera_rig.rotation.y if _camera_rig != null else 0.0
 		minimap.call("update_player", ppos, yaw)
 		var dname: String = MarudhamMapData.get_district_name(ppos)
-		if _player.has_method("is_swimming") and bool(_player.call("is_swimming")):
-			district_label.text = "Swimming · " + dname
+		var swim_on: bool = _player.has_method("is_swimming") and bool(_player.call("is_swimming"))
+		district_label.text = ("Swimming · " + dname) if swim_on else dname
+		var j_lbl: Label = btn_jump_visual.get_node_or_null("Label") as Label
+		if j_lbl != null:
+			j_lbl.text = "OUT" if swim_on else "JUMP"
+
+	if has_pos and _nav_label != null:
+		var t_dist: int = int(round(Vector2(ref_pos.x, ref_pos.z).distance_to(Vector2(-48.0, -14.0))))
+		if t_dist < 16:
+			_nav_label.text = "● At Temple Gate"
 		else:
-			district_label.text = dname
+			_nav_label.text = "● Go to Temple · %d m" % t_dist
 
 	if _active_vehicle == null:
 		if _run_finger_id == -1 and Input.is_action_pressed("sprint") and not _run_toggled:

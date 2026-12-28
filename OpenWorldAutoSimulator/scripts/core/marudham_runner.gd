@@ -90,7 +90,10 @@ func _process(_delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
-		if ke.pressed and not ke.echo and (ke.keycode == KEY_E or ke.keycode == KEY_F):
+		if ke.pressed and not ke.echo and ke.keycode == KEY_C and _active_vehicle != null and is_instance_valid(_active_vehicle):
+			if _active_vehicle.has_method("toggle_camera_mode"):
+				_active_vehicle.call("toggle_camera_mode")
+		elif ke.pressed and not ke.echo and (ke.keycode == KEY_E or ke.keycode == KEY_F):
 			if _active_vehicle != null:
 				_on_exit_vehicle()
 			elif _nearby_traffic_node != null and is_instance_valid(_nearby_traffic_node):

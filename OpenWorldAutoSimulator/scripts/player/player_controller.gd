@@ -33,12 +33,12 @@ func _ready() -> void:
 
 func _build_ripple_ring() -> void:
 	var tm: TorusMesh = TorusMesh.new()
-	tm.inner_radius = 0.42
-	tm.outer_radius = 0.56
-	tm.rings = 16
+	tm.inner_radius = 0.54
+	tm.outer_radius = 0.60
+	tm.rings = 20
 	tm.ring_segments = 6
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = Color(0.90, 0.96, 1.0, 0.62)
+	mat.albedo_color = Color(0.86, 0.94, 0.98, 0.36)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness = 0.2
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
