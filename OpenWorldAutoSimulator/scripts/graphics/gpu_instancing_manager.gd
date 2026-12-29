@@ -23,7 +23,11 @@ var rock_count: int = 0
 var bollard_count: int = 0
 
 
-func build(roads: Array[Dictionary]) -> void:
+var _extra_excl: Array[Vector2] = []
+
+
+func build(roads: Array[Dictionary], building_pts: Array[Vector2] = []) -> void:
+	_extra_excl = building_pts
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261229
 	var sway_shader: Shader = load("res://materials/foliage_sway.gdshader") as Shader
@@ -224,6 +228,11 @@ func _is_excluded(p: Vector2, roads: Array[Dictionary], road_pad: float, pond_pa
 		return true
 	if MarudhamMapData.TEMPLE_RECT.grow(3.5).has_point(p):
 		return true
+	if MarudhamMapData.is_inside_civic_landmark(p, 4.0):
+		return true
+	for bp: Vector2 in _extra_excl:
+		if p.distance_to(bp) < 8.8:
+			return true
 	for pd: Dictionary in MarudhamMapData.get_ponds():
 		var r: Rect2 = pd["rect"] as Rect2
 		if r.grow(pond_pad).has_point(p):

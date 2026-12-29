@@ -13,7 +13,7 @@ const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
 const ATMOS_NAMES: Array[String] = ["Daytime", "Sunset", "Night", "Rainy"]
 
 var current_quality: int = Quality.HIGH
-var current_atmosphere: int = Atmosphere.SUNSET
+var current_atmosphere: int = Atmosphere.DAYTIME
 
 var _world: Node3D = null
 var _world_env: WorldEnvironment = null
@@ -192,15 +192,15 @@ func apply_all() -> void:
 			psky.ground_horizon_color = Color(0.62, 0.72, 0.80, 1.0)
 			psky.sun_angle_max = 18.0
 			sky.sky_material = psky
-			_sun.rotation_degrees = Vector3(-52.0, -32.0, 0.0)
-			sun_col = Color(1.0, 0.95, 0.86, 1.0)
-			_sun.light_energy = 1.04
-			env.ambient_light_color = Color(0.66, 0.80, 1.0, 1.0)
-			env.ambient_light_energy = 0.28
-			fog_col = Color(0.68, 0.80, 0.92, 1.0)
-			fog_density = 0.0008; fog_height = 6.0; fog_height_density = 0.018
-			exposure = 0.58; contrast = 1.12; saturation = 1.14
-			glow_intensity = 0.22; glow_bloom = 0.04; glow_threshold = 1.25
+			_sun.rotation_degrees = Vector3(-46.0, 38.0, 0.0)
+			sun_col = Color(1.0, 0.96, 0.88, 1.0)
+			_sun.light_energy = 1.22
+			env.ambient_light_color = Color(0.72, 0.84, 1.0, 1.0)
+			env.ambient_light_energy = 0.36
+			fog_col = Color(0.70, 0.82, 0.94, 1.0)
+			fog_density = 0.00065; fog_height = 6.0; fog_height_density = 0.015
+			exposure = 0.62; contrast = 1.12; saturation = 1.12
+			glow_intensity = 0.18; glow_bloom = 0.03; glow_threshold = 1.28
 			water_shallow = Color(0.04, 0.24, 0.34, 0.88)
 			water_deep = Color(0.01, 0.10, 0.22, 0.95)
 			water_horizon = Color(0.68, 0.82, 0.94, 1.0)

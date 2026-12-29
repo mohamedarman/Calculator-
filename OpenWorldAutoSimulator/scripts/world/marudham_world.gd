@@ -42,6 +42,7 @@ var _instancing: GpuInstancingManager = null
 var _emissive: EmissiveLightsManager = null
 
 # Stats exposed for verification script
+var _placed_building_pts: Array[Vector2] = []
 var generated_house_count: int = 0
 var generated_palm_count: int = 0
 var generated_shade_count: int = 0
@@ -395,11 +396,16 @@ func _build_whole_town() -> void:
 	# 7. Highway crisp lane markings, black-and-white curbs, streetlights & traffic signals
 	_build_highway_details(world_root)
 
-	# 8. Additional whole-map fictional landmarks (Marudham Lodge on east avenue, Delta Diner on NW highway)
-	_build_marudham_lodge(world_root, Vector3(162.0, 0.0, 18.0))
-	_build_delta_diner(world_root, Vector3(-145.0, 0.0, -328.0))
+	# 8. Detailed custom South Indian civic & commercial landmarks (Categories 8–12 & 15)
+	CivicLandmarks.build_marudham_lodge(world_root, Vector3(162.0, 0.0, 18.0), _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"), _load_tex("sign_lodge.png"))
+	CivicLandmarks.build_delta_diner(world_root, Vector3(-145.0, 0.0, -328.0), _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"), _load_tex("tex_mangalore_tile.png"), _load_tex("tex_mangalore_normal.png"), _load_tex("sign_diner.png"))
+	CivicLandmarks.build_petrol_bunk(world_root, Vector3(23.0, 0.0, -88.0), -90.0, _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"))
+	CivicLandmarks.build_hospital(world_root, Vector3(-29.0, 0.0, -152.0), 90.0, _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"))
+	CivicLandmarks.build_police_station(world_root, Vector3(105.0, 0.0, 27.0), 0.0, _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"))
+	CivicLandmarks.build_school(world_root, Vector3(105.0, 0.0, -153.0), 0.0, _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"), _load_tex("tex_mangalore_tile.png"), _load_tex("tex_mangalore_normal.png"))
+	CivicLandmarks.build_garage(world_root, Vector3(105.0, 0.0, 83.0), 180.0, _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"))
 
-	# 9. Batched whole-town residential blocks (~200+ houses across Vellaiyur, Kizhakkur, East Ave, Kurunji)
+	# 9. Batched whole-town 7-archetype Tamil Nadu & Indian buildings (LOD0/LOD1 MultiMesh, ZERO box houses!)
 	_build_batched_town_houses(world_root)
 
 	# 10. Real CC0 palms & banyan trees framing hero street, temple & all 3 ponds + batched distant groves
@@ -410,7 +416,7 @@ func _build_whole_town() -> void:
 	_instancing = GpuInstancingManager.new()
 	_instancing.name = "GpuInstancingManager"
 	world_root.add_child(_instancing)
-	_instancing.build(_roads)
+	_instancing.build(_roads, _placed_building_pts)
 
 	_emissive = EmissiveLightsManager.new()
 	_emissive.name = "EmissiveLightsManager"
@@ -655,104 +661,225 @@ func _build_delta_diner(parent: Node3D, pos: Vector3) -> void:
 
 
 func _build_batched_town_houses(parent: Node3D) -> void:
-	# Generates ~200+ Tamil Nadu residential houses across Vellaiyur (NW), Kizhakkur (NE),
-	# East Avenue, SE blocks, and Kurunji (SW) using ONLY 4 MultiMeshInstance3D draw calls!
+	# Replaces ALL legacy box buildings with 7 distinct multi-surface Tamil Nadu & Indian
+	# architectural archetypes (LOD0 close detail + LOD1 silhouette) via MultiMeshInstance3D!
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 202612
 	var boundary: PackedVector2Array = MarudhamMapData.get_boundary_polygon()
 	var ponds: Array[Dictionary] = MarudhamMapData.get_ponds()
-	var lodge_rect: Rect2 = Rect2(146.0, 0.0, 32.0, 36.0)
-	var diner_rect: Rect2 = Rect2(-164.0, -345.0, 38.0, 36.0)
+	var landmark_rects: Array[Rect2] = [
+		Rect2(144.0, 0.0, 36.0, 38.0),    # MarudhamLodge
+		Rect2(-168.0, -348.0, 46.0, 42.0),# DeltaDiner
+		Rect2(6.0, -106.0, 36.0, 36.0),   # PetrolBunk
+		Rect2(-50.0, -172.0, 44.0, 42.0), # Hospital
+		Rect2(86.0, 10.0, 38.0, 36.0),    # PoliceStation
+		Rect2(78.0, -178.0, 54.0, 50.0),  # School
+		Rect2(86.0, 66.0, 38.0, 34.0),    # Garage
+	]
 
+	# Authentic warm South Indian residential wall paint palette (ZERO plain blue blocks!)
 	var wall_palette: Array[Color] = [
-		Color(0.86, 0.80, 0.68, 1.0),
-		Color(0.76, 0.80, 0.78, 1.0),
-		Color(0.84, 0.72, 0.62, 1.0),
-		Color(0.74, 0.80, 0.84, 1.0),
-		Color(0.88, 0.78, 0.56, 1.0),
-		Color(0.68, 0.78, 0.70, 1.0),
-		Color(0.82, 0.66, 0.60, 1.0),
-	]
-	var roof_flat_palette: Array[Color] = [
-		Color(0.78, 0.76, 0.72, 1.0),
-		Color(0.72, 0.70, 0.66, 1.0),
-		Color(0.68, 0.64, 0.60, 1.0),
-	]
-	var roof_tile_palette: Array[Color] = [
-		Color(0.95, 0.88, 0.84, 1.0),
-		Color(0.86, 0.78, 0.72, 1.0),
-		Color(0.78, 0.72, 0.66, 1.0),
+		Color(0.92, 0.85, 0.72, 1.0), # sandstone cream
+		Color(0.88, 0.74, 0.60, 1.0), # warm terracotta peach
+		Color(0.93, 0.88, 0.78, 1.0), # ivory limewash
+		Color(0.88, 0.79, 0.54, 1.0), # temple ochre yellow
+		Color(0.76, 0.82, 0.70, 1.0), # muted paddy sage
+		Color(0.86, 0.68, 0.60, 1.0), # warm clay rose
+		Color(0.84, 0.78, 0.70, 1.0), # soft biscuit beige
+		Color(0.80, 0.72, 0.58, 1.0), # toasted almond
 	]
 
-	var wall_tfs: Array[Transform3D] = []; var wall_cols: Array[Color] = []
-	var flat_tfs: Array[Transform3D] = []; var flat_cols: Array[Color] = []
-	var tile_tfs: Array[Transform3D] = []; var tile_cols: Array[Color] = []
-	var comp_tfs: Array[Transform3D] = []; var comp_cols: Array[Color] = []
+	# Shared PBR materials across ALL 7 archetypes (ONLY Surface 0 multiplies instance_color!)
+	var m_wall: StandardMaterial3D = StandardMaterial3D.new()
+	m_wall.albedo_texture = _load_tex("tex_wall_plaster.png")
+	var wn: Texture2D = _load_tex("tex_wall_normal.png")
+	if wn != null:
+		m_wall.normal_enabled = true; m_wall.normal_texture = wn; m_wall.normal_scale = 0.55
+	m_wall.vertex_color_use_as_albedo = true
+	m_wall.roughness = 0.86
+	m_wall.cull_mode = BaseMaterial3D.CULL_BACK
 
-	var gx: float = -266.0
+	var m_trim: StandardMaterial3D = StandardMaterial3D.new()
+	m_trim.albedo_color = Color(0.95, 0.93, 0.88, 1.0)
+	m_trim.albedo_texture = _load_tex("tex_wall_plaster.png")
+	m_trim.roughness = 0.82
+	m_trim.vertex_color_use_as_albedo = false
+	m_trim.cull_mode = BaseMaterial3D.CULL_BACK
+
+	var m_tile: StandardMaterial3D = StandardMaterial3D.new()
+	m_tile.albedo_texture = _load_tex("tex_mangalore_tile.png")
+	var tn: Texture2D = _load_tex("tex_mangalore_normal.png")
+	if tn != null:
+		m_tile.normal_enabled = true; m_tile.normal_texture = tn; m_tile.normal_scale = 0.75
+	m_tile.albedo_color = Color(0.96, 0.84, 0.78, 1.0)
+	m_tile.roughness = 0.78
+	m_tile.vertex_color_use_as_albedo = false
+	m_tile.cull_mode = BaseMaterial3D.CULL_BACK
+
+	var m_wood: StandardMaterial3D = _flat_mat(Color(0.36, 0.21, 0.11, 1.0), 0.70, 0.0)
+	m_wood.vertex_color_use_as_albedo = false
+	var m_glass: StandardMaterial3D = _flat_mat(Color(0.11, 0.20, 0.29, 1.0), 0.14, 0.62)
+	m_glass.vertex_color_use_as_albedo = false
+	var m_stone: StandardMaterial3D = _flat_mat(Color(0.38, 0.37, 0.35, 1.0), 0.88, 0.04)
+	m_stone.vertex_color_use_as_albedo = false
+
+	var arch_mats: Array[Material] = [m_wall, m_trim, m_tile, m_wood, m_glass, m_stone]
+	var archetypes: Dictionary = BuildingArchetypes.build_all(arch_mats)
+
+	var tf_buckets: Dictionary = {}
+	var col_buckets: Dictionary = {}
+	for nm: String in BuildingArchetypes.NAMES:
+		tf_buckets[nm] = [] as Array[Transform3D]
+		col_buckets[nm] = [] as Array[Color]
+
+	# 4-quadrant spatial LOD buckets so visibility_range measures distance from the camera
+	# to the actual neighbourhood chunk instead of world origin (0,0,0)!
+	var placed_pts: Array[Vector2] = []
+	var q_buckets: Dictionary = {} # key: "nm|q_idx" -> {tfs: [], cols: [], nm: String, q: int}
+	var gx: float = -264.0
 	while gx <= 236.0:
-		var gz: float = -282.0
+		var gz: float = -280.0
 		while gz <= 246.0:
-			var px: float = gx + rng.randf_range(-2.2, 2.2)
-			var pz: float = gz + rng.randf_range(-2.2, 2.2)
+			var px: float = gx + rng.randf_range(-1.8, 1.8)
+			var pz: float = gz + rng.randf_range(-1.8, 1.8)
 			var p2: Vector2 = Vector2(px, pz)
-			gz += 19.5
-			if rng.randf() < 0.22:
-				continue # breathing room for yards, groves & gardens
+			gz += 22.0
+			if rng.randf() < 0.18:
+				continue # breathing room for yards, coconut groves & gardens
 			if not Geometry2D.is_point_in_polygon(p2, boundary):
 				continue
 			if MarudhamMapData.HERO_ZONE.has_point(p2):
 				continue
-			if MarudhamMapData.TEMPLE_RECT.grow(8.0).has_point(p2):
+			if MarudhamMapData.TEMPLE_RECT.grow(10.0).has_point(p2):
 				continue
-			if lodge_rect.has_point(p2) or diner_rect.has_point(p2):
-				continue
-			if MarudhamMapData.is_near_road(p2, 6.2, _roads):
+			var hits_lm: bool = false
+			for lr: Rect2 in landmark_rects:
+				if lr.has_point(p2):
+					hits_lm = true; break
+			if hits_lm:
 				continue
 			var inside_pond: bool = false
 			for pd: Dictionary in ponds:
-				if (pd["rect"] as Rect2).grow(7.0).has_point(p2):
-					inside_pond = true
-					break
+				if (pd["rect"] as Rect2).grow(9.5).has_point(p2):
+					inside_pond = true; break
 			if inside_pond:
 				continue
 
-			var w: float = rng.randf_range(7.2, 10.6)
-			var d: float = rng.randf_range(6.8, 9.6)
-			var two_story: bool = rng.randf() < 0.36
-			var h: float = rng.randf_range(5.8, 6.8) if two_story else rng.randf_range(3.3, 4.1)
-			var yaw_deg: float = 0.0 if rng.randf() < 0.5 else 90.0
-			var yaw_rad: float = deg_to_rad(yaw_deg)
-			var rot_b: Basis = Basis(Vector3.UP, yaw_rad)
-
-			# Main house body
-			wall_tfs.append(Transform3D(rot_b.scaled(Vector3(w, h, d)), Vector3(px, h * 0.5, pz)))
-			wall_cols.append(wall_palette[rng.randi_range(0, wall_palette.size() - 1)])
-
-			# Roof: flat terrace or pitched Mangalore-tile
-			if two_story or rng.randf() < 0.55:
-				flat_tfs.append(Transform3D(rot_b.scaled(Vector3(w + 0.6, 0.45, d + 0.6)), Vector3(px, h + 0.22, pz)))
-				flat_cols.append(roof_flat_palette[rng.randi_range(0, roof_flat_palette.size() - 1)])
+			# Smart district-aware archetype selection so neighbourhoods feel organic & varied
+			var nm: String = "tn_traditional"
+			var dist_center: float = p2.length()
+			var near_main_road: bool = (absf(px) < 38.0 or absf(pz - 56.0) < 36.0 or absf(pz + 58.0) < 34.0)
+			var roll: float = rng.randf()
+			if near_main_road and roll < 0.30:
+				nm = "shop_row"
+			elif near_main_road and roll < 0.56:
+				nm = "apartment_block"
+			elif dist_center > 205.0:
+				nm = "village_tile" if roll < 0.48 else ("tn_traditional" if roll < 0.84 else "modern_2f")
+			elif px < -90.0 and pz < -60.0: # Vellaiyur NW residential quarter
+				if roll < 0.25: nm = "tn_traditional"
+				elif roll < 0.52: nm = "modern_2f"
+				elif roll < 0.72: nm = "three_floor_stairs"
+				elif roll < 0.88: nm = "luxury_villa"
+				else: nm = "apartment_block"
+			elif px > 70.0 and pz < -50.0: # Kizhakkur NE residential & campus quarter
+				if roll < 0.24: nm = "modern_2f"
+				elif roll < 0.46: nm = "three_floor_stairs"
+				elif roll < 0.68: nm = "apartment_block"
+				elif roll < 0.84: nm = "luxury_villa"
+				else: nm = "tn_traditional"
 			else:
-				tile_tfs.append(Transform3D(rot_b.scaled(Vector3(w + 1.0, 1.45, d + 1.0)), Vector3(px, h + 0.72, pz)))
-				tile_cols.append(roof_tile_palette[rng.randi_range(0, roof_tile_palette.size() - 1)])
+				if roll < 0.24: nm = "tn_traditional"
+				elif roll < 0.48: nm = "modern_2f"
+				elif roll < 0.66: nm = "village_tile"
+				elif roll < 0.80: nm = "three_floor_stairs"
+				elif roll < 0.90: nm = "luxury_villa"
+				else: nm = "shop_row"
 
-			# Subtle low compound wall border (visual courtyard ground rim)
-			comp_tfs.append(Transform3D(rot_b.scaled(Vector3(w + 2.8, 0.14, d + 2.8)), Vector3(px, 0.07, pz)))
-			comp_cols.append(Color(0.68, 0.64, 0.58, 1.0))
+			var fp: Vector3 = BuildingArchetypes.FOOTPRINTS[nm] as Vector3
+			var scl_xz: float = rng.randf_range(0.92, 1.07)
+			var scl_y: float = rng.randf_range(0.94, 1.06)
+			var clearance: float = maxf(fp.x, fp.z) * 0.5 * scl_xz + 2.2
+			if MarudhamMapData.is_near_road(p2, clearance, _roads):
+				continue
+			# Prevent any overlap between neighbouring buildings
+			var overlaps: bool = false
+			for other: Vector2 in placed_pts:
+				if p2.distance_to(other) < 16.5:
+					overlaps = true; break
+			if overlaps:
+				continue
+			placed_pts.append(p2)
 
-			# Solid physics collider for the house (added to single StaticBody3D batch!)
-			_add_batch_col_box(Vector3(w, h + 0.4, d), Vector3(px, (h + 0.4) * 0.5, pz), yaw_deg)
+			var yaw_deg: float = _facing_nearest_road_yaw(p2)
+			var rot_b: Basis = Basis(Vector3.UP, deg_to_rad(yaw_deg))
+			var q_idx: int = (1 if px >= 0.0 else 0) + (2 if pz >= 0.0 else 0)
+			var q_center: Vector3 = Vector3(130.0 if px >= 0.0 else -130.0, 0.0, 120.0 if pz >= 0.0 else -140.0)
+			var local_tf: Transform3D = Transform3D(rot_b.scaled(Vector3(scl_xz, scl_y, scl_xz)), Vector3(px, 0.0, pz) - q_center)
+			var key: String = "%s|%d" % [nm, q_idx]
+			if not q_buckets.has(key):
+				q_buckets[key] = {"nm": nm, "q": q_idx, "center": q_center, "tfs": [] as Array[Transform3D], "cols": [] as Array[Color]}
+			(q_buckets[key]["tfs"] as Array).append(local_tf)
+			(q_buckets[key]["cols"] as Array).append(wall_palette[rng.randi_range(0, wall_palette.size() - 1)])
+
+			# Solid physics collider matching building main body footprint
+			_add_batch_col_box(Vector3(fp.x * scl_xz * 0.92, fp.y * scl_y, fp.z * scl_xz * 0.92), Vector3(px, fp.y * scl_y * 0.5, pz), yaw_deg)
 			generated_house_count += 1
-		gx += 20.5
+		gx += 22.5
 
-	var unit_box: BoxMesh = BoxMesh.new()
-	unit_box.size = Vector3(1.0, 1.0, 1.0)
-	_spawn_mm_colored(parent, "TownHouseWalls", unit_box, _mat_wall_mm, wall_tfs, wall_cols, true, 0.0, 0.0)
-	_spawn_mm_colored(parent, "TownHouseRoofsFlat", unit_box, _mat_flat_roof_mm, flat_tfs, flat_cols, false, 0.0, 0.0)
-	var gable_mesh: ArrayMesh = _make_gable_roof_mesh()
-	_spawn_mm_colored(parent, "TownHouseRoofsTile", gable_mesh, _mat_tile_mm, tile_tfs, tile_cols, false, 0.0, 0.0)
-	_spawn_mm_colored(parent, "TownHousePlinths", unit_box, _mat_compound_mm, comp_tfs, comp_cols, false, 0.0, 260.0)
+	_placed_building_pts = placed_pts
+	for key: String in q_buckets.keys():
+		var b: Dictionary = q_buckets[key] as Dictionary
+		var nm: String = str(b["nm"])
+		var q_idx: int = int(b["q"])
+		var q_center: Vector3 = b["center"] as Vector3
+		var tfs: Array[Transform3D] = []
+		var cols: Array[Color] = []
+		for tf_v: Variant in (b["tfs"] as Array): tfs.append(tf_v as Transform3D)
+		for c_v: Variant in (b["cols"] as Array): cols.append(c_v as Color)
+		var pack: Dictionary = archetypes[nm] as Dictionary
+		_spawn_mm_multisurf(parent, "Arch_%s_Q%d_LOD0" % [nm, q_idx], pack["lod0"] as ArrayMesh, tfs, cols, true, 0.0, 260.0, q_center)
+		_spawn_mm_multisurf(parent, "Arch_%s_Q%d_LOD1" % [nm, q_idx], pack["lod1"] as ArrayMesh, tfs, cols, false, 260.0, 0.0, q_center)
+
+
+func _facing_nearest_road_yaw(p: Vector2) -> float:
+	var best_d: float = 99999.0
+	var best_dir: Vector2 = Vector2(0.0, 1.0)
+	for rd: Dictionary in _roads:
+		var pts: PackedVector2Array = rd["pts"] as PackedVector2Array
+		for i: int in range(pts.size() - 1):
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var ab: Vector2 = b - a
+			var l2: float = ab.length_squared()
+			var t: float = 0.0 if l2 < 0.0001 else clampf((p - a).dot(ab) / l2, 0.0, 1.0)
+			var cp: Vector2 = a + ab * t
+			var d: float = p.distance_to(cp)
+			if d < best_d:
+				best_d = d
+				best_dir = cp - p
+	if absf(best_dir.x) > absf(best_dir.y):
+		return 90.0 if best_dir.x > 0.0 else -90.0
+	return 0.0 if best_dir.y >= 0.0 else 180.0
+
+
+func _spawn_mm_multisurf(parent: Node3D, node_name: String, mesh: ArrayMesh, tfs: Array[Transform3D], cols: Array[Color], cast_sh: bool, vr_begin: float, vr_end: float, origin_pos: Vector3 = Vector3.ZERO) -> void:
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = tfs.size()
+	for i: int in range(tfs.size()):
+		mm.set_instance_transform(i, tfs[i])
+		mm.set_instance_color(i, cols[i])
+	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.position = origin_pos
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_begin = vr_begin
+	mmi.visibility_range_end = vr_end
+	parent.add_child(mmi)
 
 
 func _make_gable_roof_mesh() -> ArrayMesh:
@@ -786,10 +913,9 @@ func _build_whole_map_foliage(parent: Node3D) -> void:
 	var shade_crown_tfs: Array[Transform3D] = []
 	var shade_crown_cols: Array[Color] = []
 
-	# Legacy distant grove palms & shade trees kept strictly outside hero street, temple, bus stand & pond banks
-	# (Hero street, Temple Lane, and Pond 1–3 banks already use real sculpted CC0 GLB coconut palms & banyan trees!)
+	# Legacy distant grove palms & shade trees kept strictly outside hero street, temple, bus stand, civic landmarks, buildings & pond banks
 	var attempts: int = 0
-	while (palm_tfs.size() < 165 or shade_trunk_tfs.size() < 120) and attempts < 2400:
+	while (palm_tfs.size() < 165 or shade_trunk_tfs.size() < 120) and attempts < 3600:
 		attempts += 1
 		var p: Vector2 = Vector2(rng.randf_range(-330.0, 330.0), rng.randf_range(-350.0, 340.0))
 		if MarudhamMapData.is_near_road(p, 7.2, _roads):
@@ -798,7 +924,15 @@ func _build_whole_map_foliage(parent: Node3D) -> void:
 			continue
 		if MarudhamMapData.BUS_STAND_RECT.grow(14.0).has_point(p):
 			continue
+		if MarudhamMapData.is_inside_civic_landmark(p, 7.5):
+			continue
 		if Rect2(-32.0, -64.0, 68.0, 126.0).has_point(p):
+			continue
+		var near_bldg: bool = false
+		for bp: Vector2 in _placed_building_pts:
+			if p.distance_to(bp) < 10.8:
+				near_bldg = true; break
+		if near_bldg:
 			continue
 		var in_pond: bool = false
 		for pd: Dictionary in ponds:

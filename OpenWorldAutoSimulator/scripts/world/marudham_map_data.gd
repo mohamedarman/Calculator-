@@ -26,7 +26,30 @@ const LANDMARKS: Array[Dictionary] = [
 	{"name": "Kizhakkur NE", "pos": Vector3(142.0, 0.08, -188.0), "yaw": -90.0},
 	{"name": "Kurunji SW", "pos": Vector3(-175.0, 0.08, 135.0), "yaw": -145.0},
 	{"name": "Marudham Lodge", "pos": Vector3(134.0, 0.08, 18.0), "yaw": -90.0},
+	{"name": "Petrol Bunk", "pos": Vector3(4.0, 0.08, -88.0), "yaw": -90.0},
+	{"name": "Hospital", "pos": Vector3(-5.0, 0.08, -152.0), "yaw": 90.0},
+	{"name": "Police Station", "pos": Vector3(105.0, 0.08, 48.0), "yaw": 0.0},
+	{"name": "School", "pos": Vector3(105.0, 0.08, -124.0), "yaw": 0.0},
+	{"name": "Garage", "pos": Vector3(105.0, 0.08, 62.0), "yaw": 180.0},
 ]
+
+# Shared exclusion rects for all 7 custom civic & commercial landmarks
+const CIVIC_LANDMARK_RECTS: Array[Rect2] = [
+	Rect2(144.0, 0.0, 36.0, 38.0),    # MarudhamLodge
+	Rect2(-168.0, -348.0, 46.0, 42.0),# DeltaDiner
+	Rect2(6.0, -106.0, 36.0, 36.0),   # PetrolBunk
+	Rect2(-50.0, -172.0, 44.0, 42.0), # Hospital
+	Rect2(86.0, 10.0, 38.0, 36.0),    # PoliceStation
+	Rect2(78.0, -178.0, 54.0, 50.0),  # School
+	Rect2(86.0, 66.0, 38.0, 34.0),    # Garage
+]
+
+
+static func is_inside_civic_landmark(p: Vector2, pad: float = 0.0) -> bool:
+	for r: Rect2 in CIVIC_LANDMARK_RECTS:
+		if r.grow(pad).has_point(p):
+			return true
+	return false
 
 # Three ponds/tanks matching the uploaded whole-map silhouette
 static func get_ponds() -> Array[Dictionary]:
