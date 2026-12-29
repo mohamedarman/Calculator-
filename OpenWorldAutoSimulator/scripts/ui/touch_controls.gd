@@ -112,6 +112,12 @@ var _btn_cam_mode: Button = null
 var _nav_label: Label = null
 var _pause_overlay: ColorRect = null
 var _money_panel: PanelContainer = null
+var _money_label: Label = null
+var _round_mgr: RoundManager = null
+var _restart_cb: Callable = Callable()
+var _round_overlay: ColorRect = null
+var _round_title: Label = null
+var _round_stats: Label = null
 var _btn_pause: Button = null
 var _gfx_manager: Node = null
 var _opt_quality: OptionButton = null
@@ -187,9 +193,61 @@ func _on_weapon_changed(st: Dictionary) -> void:
 		_btn_aim.modulate = Color(0.42, 0.96, 1.0, 1.0) if is_aim else Color(1, 1, 1, 0.92)
 
 
+func bind_round_manager(rm: RoundManager, restart_cb: Callable) -> void:
+	_round_mgr = rm
+	_restart_cb = restart_cb
+	if _round_mgr != null:
+		_round_mgr.money_changed.connect(func(amount: int) -> void:
+			if _money_label != null:
+				_money_label.text = "$ " + _format_money(amount)
+		)
+		_round_mgr.checkpoint_reached.connect(func(idx: int, label: String, reward: int) -> void:
+			_show_toast("Checkpoint %d/5: %s (+$%d)" % [idx, label, reward])
+		)
+		_round_mgr.round_finished.connect(_on_round_finished)
+		if _money_label != null:
+			_money_label.text = "$ " + _format_money(_round_mgr.money)
+
+
+func _format_money(val: int) -> String:
+	var s: String = str(absi(val))
+	var out: String = ""
+	var count: int = 0
+	for i: int in range(s.length() - 1, -1, -1):
+		if count > 0 and count % 3 == 0:
+			out = "," + out
+		out = s[i] + out
+		count += 1
+	return ("-" if val < 0 else "") + out
+
+
+func _on_round_finished(won: bool, summary: Dictionary) -> void:
+	if _round_overlay == null:
+		return
+	var elapsed: float = float(summary.get("elapsed", 0.0))
+	var best: float = float(summary.get("best_time", -1.0))
+	var reached: int = int(summary.get("reached", 0))
+	var total: int = int(summary.get("total", 5))
+	var earned: int = int(summary.get("earned", 0))
+	var best_txt: String = ("%d:%02d" % [int(best) / 60, int(best) % 60]) if best >= 0.0 else "--:--"
+	_round_title.text = "ROUND COMPLETE!" if won else "TIME'S UP!"
+	_round_title.add_theme_color_override("font_color", Color(0.98, 0.80, 0.24, 1.0) if won else Color(1.0, 0.44, 0.34, 1.0))
+	_round_stats.text = "Checkpoints: %d / %d\nTime: %d:%02d  ·  Best: %s\nCash Earned: +$%s" % [
+		reached, total, int(elapsed) / 60, int(elapsed) % 60, best_txt, _format_money(earned)
+	]
+	_round_overlay.visible = true
+	if _weapon_sys != null:
+		_weapon_sys.set_paused(true)
+	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.has_method("set_paused"):
+		_active_vehicle.call("set_paused", true)
+	_clear_all_touch_states()
+
+
 func _set_paused_state(paused: bool) -> void:
 	if _pause_overlay != null:
 		_pause_overlay.visible = paused
+	if _round_mgr != null:
+		_round_mgr.set_paused(paused)
 	if _weapon_sys != null:
 		_weapon_sys.set_paused(paused)
 	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.has_method("set_paused"):
@@ -283,6 +341,7 @@ func _build_pro_hud_widgets() -> void:
 	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ml.add_theme_font_size_override("font_size", 16)
 	ml.add_theme_color_override("font_color", Color(0.46, 0.96, 0.54, 1.0))
+	_money_label = ml
 	_money_panel.add_child(ml)
 	root_control.add_child(_money_panel)
 
@@ -339,9 +398,74 @@ func _build_pro_hud_widgets() -> void:
 		set_map_open(true)
 	)
 	vb.add_child(b_map)
+	var b_rnd: Button = Button.new(); b_rnd.text = "Restart Round"; b_rnd.custom_minimum_size = Vector2(180, 38)
+	b_rnd.pressed.connect(func() -> void:
+		_set_paused_state(false)
+		if _round_overlay != null:
+			_round_overlay.visible = false
+		if _restart_cb.is_valid():
+			_restart_cb.call()
+	)
+	vb.add_child(b_rnd)
 	var b_rst: Button = Button.new(); b_rst.text = "Restart Scene"; b_rst.custom_minimum_size = Vector2(180, 38)
 	b_rst.pressed.connect(func() -> void: get_tree().reload_current_scene())
 	vb.add_child(b_rst)
+
+	# 5b. Round Complete / Time's Up Summary Modal with Play Again & Free Roam
+	_round_overlay = ColorRect.new()
+	_round_overlay.name = "RoundOverlay"
+	_round_overlay.color = Color(0.02, 0.03, 0.05, 0.78)
+	_round_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_round_overlay.visible = false
+	var rpc: CenterContainer = CenterContainer.new()
+	rpc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_round_overlay.add_child(rpc)
+	var rbox: PanelContainer = PanelContainer.new()
+	var rsb: StyleBoxFlat = StyleBoxFlat.new()
+	rsb.bg_color = Color(0.08, 0.11, 0.15, 0.96)
+	rsb.border_color = Color(0.98, 0.80, 0.24, 0.92)
+	rsb.set_border_width_all(3)
+	rsb.set_corner_radius_all(18)
+	rsb.content_margin_left = 34; rsb.content_margin_right = 34
+	rsb.content_margin_top = 24; rsb.content_margin_bottom = 24
+	rbox.add_theme_stylebox_override("panel", rsb)
+	rpc.add_child(rbox)
+	var rvb: VBoxContainer = VBoxContainer.new()
+	rvb.add_theme_constant_override("separation", 14)
+	rbox.add_child(rvb)
+	_round_title = Label.new()
+	_round_title.text = "ROUND COMPLETE!"
+	_round_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_round_title.add_theme_font_size_override("font_size", 26)
+	rvb.add_child(_round_title)
+	_round_stats = Label.new()
+	_round_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_round_stats.add_theme_font_size_override("font_size", 16)
+	rvb.add_child(_round_stats)
+	var b_again: Button = Button.new()
+	b_again.name = "BtnPlayAgain"
+	b_again.text = "PLAY AGAIN"
+	b_again.custom_minimum_size = Vector2(220, 44)
+	b_again.add_theme_font_size_override("font_size", 17)
+	b_again.pressed.connect(func() -> void:
+		_round_overlay.visible = false
+		_set_paused_state(false)
+		if _restart_cb.is_valid():
+			_restart_cb.call()
+	)
+	rvb.add_child(b_again)
+	var b_roam: Button = Button.new()
+	b_roam.name = "BtnFreeRoam"
+	b_roam.text = "FREE ROAM"
+	b_roam.custom_minimum_size = Vector2(220, 40)
+	b_roam.pressed.connect(func() -> void:
+		_round_overlay.visible = false
+		_set_paused_state(false)
+		if _round_mgr != null:
+			_round_mgr.enter_free_roam()
+	)
+	rvb.add_child(b_roam)
+	root_control.add_child(_round_overlay)
 	var sens_lbl: Label = Label.new()
 	sens_lbl.text = "Camera Sensitivity: 1.0x"
 	sens_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -746,11 +870,14 @@ func _process(delta: float) -> void:
 				_crosshair.scale = Vector2.ONE if not _weapon_sys.is_aiming() else Vector2(0.84, 0.84)
 
 	if has_pos and _nav_label != null:
-		var t_dist: int = int(round(Vector2(ref_pos.x, ref_pos.z).distance_to(Vector2(-48.0, -14.0))))
-		if t_dist < 16:
-			_nav_label.text = "● At Temple Gate"
+		if _round_mgr != null:
+			_nav_label.text = _round_mgr.get_hud_text(ref_pos)
 		else:
-			_nav_label.text = "● Go to Temple · %d m" % t_dist
+			var t_dist: int = int(round(Vector2(ref_pos.x, ref_pos.z).distance_to(Vector2(-48.0, -14.0))))
+			if t_dist < 16:
+				_nav_label.text = "● At Temple Gate"
+			else:
+				_nav_label.text = "● Go to Temple · %d m" % t_dist
 
 	if _active_vehicle == null:
 		if _run_finger_id == -1 and Input.is_action_pressed("sprint") and not _run_toggled:
@@ -804,6 +931,8 @@ func _hit_control(ctrl: Control, canvas_pos: Vector2, pad: float = 14.0) -> bool
 
 func _is_blocked_by_hud(pos: Vector2) -> bool:
 	if _pause_overlay != null and _pause_overlay.visible:
+		return true
+	if _round_overlay != null and _round_overlay.visible:
 		return true
 	if _hit_control(_btn_pause, pos, 8.0) or _hit_control(_money_panel, pos, 6.0) or _hit_control(_btn_cam_mode, pos, 6.0):
 		return true

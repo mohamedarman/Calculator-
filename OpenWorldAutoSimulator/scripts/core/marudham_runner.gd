@@ -30,6 +30,7 @@ var _nearby_traffic_info: Dictionary = {}
 var _gfx: GraphicsManager = null
 var _weapons: WeaponSystem = null
 var _combat_props: CombatProps = null
+var _round: RoundManager = null
 
 
 func _ready() -> void:
@@ -53,6 +54,11 @@ func _ready() -> void:
 	add_child(_combat_props)
 	_combat_props.build(player, _weapons)
 
+	_round = RoundManager.new()
+	_round.name = "RoundManager"
+	add_child(_round)
+	_round.setup(Callable(self, "_get_focus_position"))
+
 	_gfx = GraphicsManager.new()
 	_gfx.name = "GraphicsManager"
 	add_child(_gfx)
@@ -64,6 +70,8 @@ func _ready() -> void:
 		hud.call("bind_graphics_manager", _gfx)
 	if hud.has_method("bind_weapon_system"):
 		hud.call("bind_weapon_system", _weapons)
+	if hud.has_method("bind_round_manager"):
+		hud.call("bind_round_manager", _round, Callable(self, "restart_round"))
 	hud.connect("map_mode_changed", _on_map_mode_changed)
 	hud.connect("landmark_selected", _teleport_player)
 	hud.connect("enter_vehicle_requested", _on_enter_requested)
@@ -80,6 +88,22 @@ func get_graphics_manager() -> GraphicsManager:
 
 func get_weapon_system() -> WeaponSystem:
 	return _weapons
+
+
+func get_round_manager() -> RoundManager:
+	return _round
+
+
+func restart_round() -> void:
+	if _active_vehicle != null and is_instance_valid(_active_vehicle):
+		_on_exit_vehicle()
+	_teleport_player(world.call("get_spawn_position") as Vector3, float(world.call("get_spawn_yaw_deg")))
+	if _round != null:
+		_round.start_round()
+	if _weapons != null:
+		_weapons.set_controls_enabled(true)
+	if _cam_rig != null:
+		_cam_rig.call("set_camera_active", true)
 
 
 func _get_focus_position() -> Vector3:
