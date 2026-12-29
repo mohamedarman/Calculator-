@@ -34,6 +34,13 @@ var _mat_gold: StandardMaterial3D
 var _mat_water: StandardMaterial3D
 var _mat_plaster_cache: Dictionary = {}
 
+var _mat_road_shader: ShaderMaterial = null
+var _road_mats: Array[ShaderMaterial] = []
+var _water_mats: Array[ShaderMaterial] = []
+var _water_meshes: Array[MeshInstance3D] = []
+var _instancing: GpuInstancingManager = null
+var _emissive: EmissiveLightsManager = null
+
 # Stats exposed for verification script
 var generated_house_count: int = 0
 var generated_palm_count: int = 0
@@ -67,7 +74,31 @@ func get_stats() -> Dictionary:
 		"palms": generated_palm_count,
 		"shade_trees": generated_shade_count,
 		"colliders": generated_collider_count,
+		"instanced_grass": _instancing.grass_count if _instancing != null else 0,
+		"instanced_shrubs": _instancing.shrub_count if _instancing != null else 0,
+		"instanced_boulders": _instancing.rock_count if _instancing != null else 0,
+		"instanced_bollards": _instancing.bollard_count if _instancing != null else 0,
 	}
+
+
+func get_water_meshes() -> Array[MeshInstance3D]:
+	return _water_meshes
+
+
+func get_water_materials() -> Array[ShaderMaterial]:
+	return _water_mats
+
+
+func get_road_materials() -> Array[ShaderMaterial]:
+	return _road_mats
+
+
+func get_instancing_manager() -> GpuInstancingManager:
+	return _instancing
+
+
+func get_emissive_manager() -> EmissiveLightsManager:
+	return _emissive
 
 
 func _init_environment() -> void:
@@ -119,6 +150,18 @@ func _init_materials() -> void:
 	_mat_road_flat.albedo_texture = load("res://textures/pbr/asphalt_02_diff_1k.jpg") as Texture2D
 	_mat_road_flat.albedo_color = Color(0.62, 0.62, 0.64, 1.0)
 	_mat_road_flat.roughness = 0.78
+
+	var asp_proc: Dictionary = ProceduralTextures.make_asphalt_set(256)
+	_mat_road_shader = ShaderMaterial.new()
+	_mat_road_shader.shader = load("res://materials/world_road.gdshader") as Shader
+	var road_diff: Texture2D = load("res://textures/pbr/asphalt_02_diff_1k.jpg") as Texture2D
+	var road_nor: Texture2D = load("res://textures/pbr/asphalt_02_nor_1k.jpg") as Texture2D
+	var road_rgh: Texture2D = load("res://textures/pbr/asphalt_02_rough_1k.jpg") as Texture2D
+	_mat_road_shader.set_shader_parameter("albedo_tex", road_diff if road_diff != null else asp_proc["albedo"])
+	_mat_road_shader.set_shader_parameter("normal_tex", road_nor if road_nor != null else asp_proc["normal"])
+	_mat_road_shader.set_shader_parameter("rough_tex", road_rgh if road_rgh != null else asp_proc["roughness"])
+	_mat_road_shader.set_shader_parameter("tint", Color(0.38, 0.39, 0.42, 1.0))
+	_road_mats = [_mat_road_shader]
 
 	_mat_ground = StandardMaterial3D.new()
 	_mat_ground.albedo_texture = load("res://textures/pbr/aerial_grass_rock_diff_1k.jpg") as Texture2D
@@ -314,8 +357,9 @@ func _add_sign_panel(parent: Node3D, tex_name: String, size: Vector2, pos: Vecto
 
 
 func _build_whole_town() -> void:
-	# 1. Ground plane (continuous solid collider top at y = 0.0)
-	_add_box(world_root, Vector3(1240.0, 0.2, 1240.0), Vector3(0.0, -0.1, 0.0), _mat_ground, Vector3.ZERO, false, 0.0, true)
+	# 1. Ground plane (continuous solid collider top at y = 0.0; layer 19 excluded from planar mirror cam below water)
+	var ground_mi: MeshInstance3D = _add_box(world_root, Vector3(1240.0, 0.2, 1240.0), Vector3(0.0, -0.1, 0.0), _mat_ground, Vector3.ZERO, false, 0.0, true)
+	ground_mi.layers = 1 << 18
 
 	# 2. Checkered green Cauvery-delta paddy fields wrapping the whole town
 	_build_paddy_fields(world_root)
@@ -361,6 +405,17 @@ func _build_whole_town() -> void:
 	# 10. Real CC0 palms & banyan trees framing hero street, temple & all 3 ponds + batched distant groves
 	_build_hero_glb_trees(world_root)
 	_build_whole_map_foliage(world_root)
+
+	# 10b. GPU-instanced grass tufts, shrubs, granite boulders, emissive bollards, horizon ridges & night lights
+	_instancing = GpuInstancingManager.new()
+	_instancing.name = "GpuInstancingManager"
+	world_root.add_child(_instancing)
+	_instancing.build(_roads)
+
+	_emissive = EmissiveLightsManager.new()
+	_emissive.name = "EmissiveLightsManager"
+	world_root.add_child(_emissive)
+	_emissive.build()
 
 	# 11. Subtle town perimeter boundary corner walls (full walkable world enclosed at ±340 x ±380 m)
 	_add_batch_col_box(Vector3(MarudhamMapData.WORLD_HALF_X * 2.0, 6.0, 2.0), Vector3(0.0, 3.0, -MarudhamMapData.WORLD_HALF_Z))
@@ -456,7 +511,7 @@ func _build_all_roads(parent: Node3D) -> void:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = "WholeTownRoads"
 	mi.mesh = st.commit()
-	mi.material_override = _mat_road_flat
+	mi.material_override = _mat_road_shader if _mat_road_shader != null else _mat_road_flat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 
@@ -503,16 +558,18 @@ func _build_all_ponds(parent: Node3D) -> void:
 	var bund_mat: StandardMaterial3D = _flat_mat(Color(0.32, 0.36, 0.24, 1.0), 0.95)
 	var water_mat_deep: ShaderMaterial = ShaderMaterial.new()
 	water_mat_deep.shader = load("res://materials/pond_water.gdshader") as Shader
+	_water_mats = [water_mat_deep]
+	_water_meshes = []
 	for pd: Dictionary in MarudhamMapData.get_ponds():
 		var r: Rect2 = pd["rect"] as Rect2
 		var cx: float = r.position.x + r.size.x * 0.5
 		var cz: float = r.position.y + r.size.y * 0.5
 		var is_tank: bool = str(pd["style"]) == "tank"
-		# Animated 3D water surface with ripples, sky reflection & golden sun sparkle at y = WATER_SURFACE_Y
+		# Animated 3D water surface with ripples, live planar reflection & sun sparkle at y = WATER_SURFACE_Y
 		var wpm: PlaneMesh = PlaneMesh.new()
 		wpm.size = Vector2(r.size.x, r.size.y)
-		wpm.subdivide_width = 18
-		wpm.subdivide_depth = 18
+		wpm.subdivide_width = 22
+		wpm.subdivide_depth = 22
 		var wmi: MeshInstance3D = MeshInstance3D.new()
 		wmi.name = str(pd["name"]) + "Water"
 		wmi.mesh = wpm
@@ -520,6 +577,7 @@ func _build_all_ponds(parent: Node3D) -> void:
 		wmi.position = Vector3(cx, MarudhamMapData.WATER_SURFACE_Y, cz)
 		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(wmi)
+		_water_meshes.append(wmi)
 		var em_mat: Material = bank_stone if is_tank else bund_mat
 		var wall_h: float = 0.46 if is_tank else 0.34
 		var wall_t: float = 1.2 if is_tank else 2.2

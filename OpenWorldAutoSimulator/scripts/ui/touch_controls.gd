@@ -113,6 +113,19 @@ var _nav_label: Label = null
 var _pause_overlay: ColorRect = null
 var _money_panel: PanelContainer = null
 var _btn_pause: Button = null
+var _gfx_manager: Node = null
+var _opt_quality: OptionButton = null
+var _opt_atmos: OptionButton = null
+
+
+func bind_graphics_manager(gfx: Node) -> void:
+	_gfx_manager = gfx
+	if _gfx_manager == null:
+		return
+	if _opt_quality != null:
+		_opt_quality.selected = int(_gfx_manager.get("current_quality"))
+	if _opt_atmos != null:
+		_opt_atmos.selected = int(_gfx_manager.get("current_atmosphere"))
 
 
 func _build_pro_hud_widgets() -> void:
@@ -277,6 +290,38 @@ func _build_pro_hud_widgets() -> void:
 			_camera_rig.call("set_touch_sensitivity", v)
 	)
 	vb.add_child(sens_slider)
+
+	var gfx_lbl: Label = Label.new()
+	gfx_lbl.text = "Graphics Quality"
+	gfx_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gfx_lbl.add_theme_font_size_override("font_size", 13)
+	vb.add_child(gfx_lbl)
+	_opt_quality = OptionButton.new()
+	_opt_quality.custom_minimum_size = Vector2(180, 32)
+	for qn: String in ["Low", "Medium", "High", "Ultra"]:
+		_opt_quality.add_item(qn)
+	_opt_quality.selected = 2
+	_opt_quality.item_selected.connect(func(idx: int) -> void:
+		if _gfx_manager != null and _gfx_manager.has_method("set_quality"):
+			_gfx_manager.call("set_quality", idx)
+	)
+	vb.add_child(_opt_quality)
+
+	var atm_lbl: Label = Label.new()
+	atm_lbl.text = "Atmosphere / Time"
+	atm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	atm_lbl.add_theme_font_size_override("font_size", 13)
+	vb.add_child(atm_lbl)
+	_opt_atmos = OptionButton.new()
+	_opt_atmos.custom_minimum_size = Vector2(180, 32)
+	for an: String in ["Daytime", "Sunset", "Night", "Rainy"]:
+		_opt_atmos.add_item(an)
+	_opt_atmos.selected = 1
+	_opt_atmos.item_selected.connect(func(idx: int) -> void:
+		if _gfx_manager != null and _gfx_manager.has_method("set_atmosphere"):
+			_gfx_manager.call("set_atmosphere", idx)
+	)
+	vb.add_child(_opt_atmos)
 	root_control.add_child(_pause_overlay)
 
 	# 6. Modern translucent circular joystick styling (fixed home, crisp glowing ring & thumb indicator)

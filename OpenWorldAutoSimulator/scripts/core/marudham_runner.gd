@@ -23,6 +23,7 @@ var _vehicles: Array[CharacterBody3D] = []
 var _hijacked_pool: Array[CharacterBody3D] = []
 var _nearby_traffic_node: Node3D = null
 var _nearby_traffic_info: Dictionary = {}
+var _gfx: GraphicsManager = null
 
 
 func _ready() -> void:
@@ -31,8 +32,15 @@ func _ready() -> void:
 	_vehicles = [drivable_car, drivable_bike, drivable_bus, drivable_auto]
 	_teleport_player(world.call("get_spawn_position") as Vector3, float(world.call("get_spawn_yaw_deg")))
 
+	_gfx = GraphicsManager.new()
+	_gfx.name = "GraphicsManager"
+	add_child(_gfx)
+	_gfx.setup(world, self, func() -> Array: return _vehicles)
+
 	var sun: DirectionalLight3D = world.get_node_or_null("SunLight") as DirectionalLight3D
 	hud.call("bind_targets", player, sun)
+	if hud.has_method("bind_graphics_manager"):
+		hud.call("bind_graphics_manager", _gfx)
 	hud.connect("map_mode_changed", _on_map_mode_changed)
 	hud.connect("landmark_selected", _teleport_player)
 	hud.connect("enter_vehicle_requested", _on_enter_requested)
@@ -41,6 +49,10 @@ func _ready() -> void:
 	traffic_manager.call("bind_focus_target", Callable(self, "_get_focus_position"))
 	overview_cam.look_at(Vector3(0.0, 0.0, -35.0), Vector3.UP)
 	_on_map_mode_changed(false)
+
+
+func get_graphics_manager() -> GraphicsManager:
+	return _gfx
 
 
 func _get_focus_position() -> Vector3:
@@ -186,9 +198,12 @@ func _on_exit_vehicle() -> void:
 
 func _on_map_mode_changed(is_open: bool) -> void:
 	overview_cam.current = is_open
-	var we: WorldEnvironment = world.get_node_or_null("WorldEnvironment") as WorldEnvironment
-	if we != null and we.environment != null:
-		we.environment.fog_enabled = not is_open
+	if _gfx != null:
+		_gfx.set_map_open(is_open)
+	else:
+		var we: WorldEnvironment = world.get_node_or_null("WorldEnvironment") as WorldEnvironment
+		if we != null and we.environment != null:
+			we.environment.fog_enabled = not is_open
 	if _active_vehicle != null and is_instance_valid(_active_vehicle):
 		var vcam: Camera3D = _active_vehicle.call("get_follow_camera") as Camera3D
 		if vcam != null:

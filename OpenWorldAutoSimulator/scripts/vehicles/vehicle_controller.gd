@@ -64,8 +64,71 @@ func _ready() -> void:
 	_mat_brake_on.albedo_color = Color(1.0, 0.14, 0.10, 1.0)
 	_mat_brake_on.emission_enabled = true
 	_mat_brake_on.emission = Color(1.0, 0.16, 0.10, 1.0)
-	_mat_brake_on.emission_energy_multiplier = 2.6
+	_mat_brake_on.emission_energy_multiplier = 3.2
 	_set_brake_lights(false)
+	_build_headlights()
+
+
+func _build_headlights() -> void:
+	var h_mat: StandardMaterial3D = StandardMaterial3D.new()
+	h_mat.albedo_color = Color(1.0, 0.96, 0.86, 1.0)
+	h_mat.emission_enabled = true
+	h_mat.emission = Color(1.0, 0.92, 0.72, 1.0)
+	h_mat.emission_energy_multiplier = 1.6
+	h_mat.roughness = 0.12
+	set_meta("headlight_mat", h_mat)
+
+	var is_bike: bool = (vehicle_kind == "bike" or vehicle_kind == "auto")
+	var xs: Array[float] = []
+	if is_bike:
+		xs = [0.0]
+	elif vehicle_kind == "bus":
+		xs = [-0.78, 0.78]
+	else:
+		xs = [-0.52, 0.52]
+	var z_front: float = -0.88 if vehicle_kind == "bike" else (-1.36 if vehicle_kind == "auto" else (-4.18 if vehicle_kind == "bus" else -2.02))
+	var y_h: float = 0.78 if vehicle_kind == "bike" else (0.72 if vehicle_kind == "auto" else (1.02 if vehicle_kind == "bus" else 0.72))
+
+	var bulb: SphereMesh = SphereMesh.new()
+	bulb.radius = 0.065 if vehicle_kind == "car" else (0.08 if is_bike else 0.11)
+	bulb.height = bulb.radius * 1.2
+	bulb.radial_segments = 10; bulb.rings = 6
+	bulb.material = h_mat
+	for hx: float in xs:
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		mi.name = "HeadlightBulb"
+		mi.mesh = bulb
+		mi.position = Vector3(hx, y_h, z_front)
+		mi.scale = Vector3(1.15, 0.72, 0.45) if vehicle_kind == "car" else Vector3.ONE
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+
+	var spot: SpotLight3D = SpotLight3D.new()
+	spot.name = "HeadlightBeam"
+	spot.position = Vector3(0.0, y_h + 0.08, z_front - 0.12)
+	spot.rotation_degrees = Vector3(-9.0, 0.0, 0.0)
+	spot.light_color = Color(1.0, 0.92, 0.74, 1.0)
+	spot.light_energy = 1.8
+	spot.spot_range = 28.0
+	spot.spot_angle = 40.0
+	spot.spot_attenuation = 1.15
+	spot.shadow_enabled = false
+	spot.visible = false
+	add_child(spot)
+	set_meta("headlight_spot", spot)
+
+
+func set_headlights_intensity(night_factor: float) -> void:
+	var nf: float = clampf(night_factor, 0.0, 1.0)
+	if has_meta("headlight_mat"):
+		var h_mat: StandardMaterial3D = get_meta("headlight_mat") as StandardMaterial3D
+		if h_mat != null:
+			h_mat.emission_energy_multiplier = lerpf(0.20, 5.2, nf)
+	if has_meta("headlight_spot"):
+		var spot: SpotLight3D = get_meta("headlight_spot") as SpotLight3D
+		if spot != null:
+			spot.visible = nf > 0.25
+			spot.light_energy = lerpf(0.0, 5.8, nf)
 
 
 func _find_anim_player(node: Node) -> AnimationPlayer:
