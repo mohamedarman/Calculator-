@@ -418,7 +418,7 @@ func _update_agent(ag: Dictionary, self_idx: int, player_pos: Vector3, delta: fl
 	ag["stopped"] = should_stop
 
 	var target_yaw: float = atan2(-desired_dir.x, -desired_dir.y)
-	node.rotation.y = lerp_angle(node.rotation.y, target_yaw, (5.2 if is_car else 6.4) * delta)
+	node.rotation.y = lerp_angle(node.rotation.y, target_yaw, minf(1.0, (5.2 if is_car else 6.4) * delta))
 	var step_dir: Vector3 = -node.global_transform.basis.z
 	node.position += Vector3(step_dir.x, 0.0, step_dir.z) * cur_spd * delta
 	node.position.y = 0.065

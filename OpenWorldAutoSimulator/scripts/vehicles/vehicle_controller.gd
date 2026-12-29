@@ -15,6 +15,7 @@ extends CharacterBody3D
 @export var interact_radius: float = 4.9
 
 @onready var visual: Node3D = get_node_or_null("Visual") as Node3D
+@onready var camera_rig: Node3D = get_node_or_null("CameraRig") as Node3D
 @onready var spring_arm: SpringArm3D = get_node_or_null("CameraRig/SpringArm3D") as SpringArm3D
 @onready var follow_camera: Camera3D = get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
 @onready var cockpit_camera: Camera3D = get_node_or_null("CockpitCamera") as Camera3D
@@ -43,6 +44,15 @@ var _enter_bounce: float = 0.0
 var _hp: float = 100.0
 var _crash_cd: float = 0.0
 var _shake_timer: float = 0.0
+var _shake_phase: float = 0.0
+var _cam_base_y: float = 1.95
+var _cam_base_len: float = 5.4
+var _cam_base_pitch: float = -0.19
+var _cam_base_fov: float = 64.0
+var _cam_pos: Vector3 = Vector3.ZERO
+var _cam_yaw: float = 0.0
+var _cam_pitch: float = -0.19
+var _cam_initialized: bool = false
 var _mat_brake_off: StandardMaterial3D
 var _mat_brake_on: StandardMaterial3D
 var _rider_anim: AnimationPlayer = null
@@ -57,12 +67,24 @@ func _ready() -> void:
 		TruckBuilder.build_truck_visual(visual)
 	elif vehicle_kind == "van" and visual != null and visual.get_node_or_null("Model") == null:
 		VanBuilder.build_van_visual(visual)
+	if camera_rig != null:
+		_cam_base_y = camera_rig.position.y
+		camera_rig.top_level = true
 	if spring_arm != null:
+		_cam_base_len = spring_arm.spring_length
+		_cam_base_pitch = spring_arm.rotation.x
 		spring_arm.add_excluded_object(get_rid())
+		if spring_arm.shape == null:
+			var cam_sphere: SphereShape3D = SphereShape3D.new()
+			cam_sphere.radius = 0.28
+			spring_arm.shape = cam_sphere
+		spring_arm.margin = maxf(spring_arm.margin, 0.28)
 	if follow_camera != null:
+		_cam_base_fov = follow_camera.fov
 		follow_camera.current = false
 	if cockpit_camera != null:
 		cockpit_camera.current = false
+	snap_chase_camera()
 	if visual != null:
 		for w_name: String in ["WheelFL", "WheelFR", "WheelRL", "WheelRR", "WheelF", "WheelR"]:
 			var n: Node3D = visual.get_node_or_null(w_name) as Node3D
@@ -189,7 +211,8 @@ func repair() -> void:
 func apply_damage(dmg: float, hit_pos: Vector3 = Vector3.ZERO, _dir: Vector3 = Vector3.ZERO) -> bool:
 	var prev: float = _hp
 	_hp = maxf(0.0, _hp - maxf(0.0, dmg))
-	_shake_timer = minf(0.32, _shake_timer + 0.12)
+	if dmg >= 6.0:
+		_shake_timer = minf(0.18, _shake_timer + 0.14)
 	if _smoke_fx != null:
 		_smoke_fx.emitting = get_health_norm() < 0.48
 	if _hp < prev:
@@ -324,6 +347,25 @@ func set_touch_controls(throttle: float, steer: float) -> void:
 	_steer_touch = clampf(steer, -1.0, 1.0)
 
 
+func snap_chase_camera() -> void:
+	if camera_rig == null:
+		return
+	var desired_pos: Vector3 = global_position + Vector3(0.0, _cam_base_y, 0.0)
+	_cam_pos = desired_pos
+	_cam_yaw = rotation.y
+	_cam_pitch = _cam_base_pitch
+	_cam_initialized = true
+	camera_rig.global_position = _cam_pos
+	camera_rig.rotation = Vector3(0.0, _cam_yaw, 0.0)
+	if spring_arm != null:
+		spring_arm.rotation = Vector3(_cam_pitch, 0.0, 0.0)
+		spring_arm.spring_length = _cam_base_len
+	if follow_camera != null:
+		follow_camera.fov = _cam_base_fov
+		follow_camera.h_offset = 0.0
+		follow_camera.v_offset = 0.0
+
+
 func enter_vehicle() -> void:
 	_occupied = true
 	_first_person = false
@@ -331,6 +373,7 @@ func enter_vehicle() -> void:
 	_steer_touch = 0.0
 	_handbrake_touch = false
 	_enter_bounce = 1.0
+	snap_chase_camera()
 	if _engine_player != null and _engine_player.stream != null and not _engine_player.playing:
 		_engine_player.play()
 	if is_inside_tree():
@@ -413,8 +456,9 @@ func _physics_process(delta: float) -> void:
 		steer_in = kb_s if absf(kb_s) > 0.01 else _steer_touch
 		handbrake = Input.is_action_pressed("handbrake") or _handbrake_touch
 
-	# Smooth progressive steering response
-	_steer_angle = lerpf(_steer_angle, steer_in, minf(1.0, delta * 9.5))
+	# Smooth progressive steering response (softened for bike stability)
+	var steer_resp: float = 6.2 if vehicle_kind == "bike" else 7.2
+	_steer_angle = lerpf(_steer_angle, steer_in, 1.0 - exp(-steer_resp * delta))
 
 	var in_pond: bool = MarudhamMapData.is_point_in_pond(Vector2(global_position.x, global_position.z))
 	var dmg_mult: float = 0.65 if get_health_norm() < 0.25 else 1.0
@@ -423,13 +467,15 @@ func _physics_process(delta: float) -> void:
 
 	var braking: bool = handbrake
 	if handbrake:
-		_speed = move_toward(_speed, 0.0, brake_rate * 1.15 * delta)
+		_speed = move_toward(_speed, 0.0, brake_rate * 1.12 * delta)
 	elif throttle > 0.05:
 		if _speed < -0.2:
 			_speed = move_toward(_speed, 0.0, brake_rate * delta)
 			braking = true
 		else:
-			_speed = move_toward(_speed, eff_max_fwd * throttle, accel_rate * delta)
+			var spd_frac: float = clampf(absf(_speed) / maxf(eff_max_fwd, 1.0), 0.0, 1.0)
+			var eff_accel: float = accel_rate * lerpf(1.0, 0.55, spd_frac * spd_frac)
+			_speed = move_toward(_speed, eff_max_fwd * throttle, eff_accel * delta)
 	elif throttle < -0.05:
 		if _speed > 0.2:
 			_speed = move_toward(_speed, 0.0, brake_rate * delta)
@@ -449,17 +495,18 @@ func _physics_process(delta: float) -> void:
 
 	var abs_spd: float = absf(_speed)
 	if abs_spd > 0.15 and absf(_steer_angle) > 0.01:
-		var speed_factor: float = clampf(abs_spd / 4.2, 0.25, 1.0)
+		var low_speed_ramp: float = clampf(abs_spd / 4.8, 0.22, 1.0)
+		var high_speed_damp: float = lerpf(1.0, 0.58 if vehicle_kind == "bike" else 0.74, clampf((abs_spd - 8.0) / 14.0, 0.0, 1.0))
 		var dir_sign: float = 1.0 if _speed >= 0.0 else -1.0
-		var hb_yaw: float = 1.38 if (handbrake and abs_spd > 4.0) else 1.0
-		rotation.y += -_steer_angle * max_turn_rate * speed_factor * hb_yaw * dir_sign * delta
+		var hb_yaw: float = 1.28 if (handbrake and abs_spd > 4.0) else 1.0
+		rotation.y += -_steer_angle * max_turn_rate * low_speed_ramp * high_speed_damp * hb_yaw * dir_sign * delta
 
 	# Decoupled heading vs world XZ velocity for genuine lateral tire grip & handbrake drift
 	var fwd3: Vector3 = -global_transform.basis.z
 	var fwd2: Vector2 = Vector2(fwd3.x, fwd3.z).normalized()
 	var desired_vel: Vector2 = fwd2 * _speed
 	var lateral_grip: float = 2.6 if handbrake else (10.5 if vehicle_kind == "bike" else (6.8 if vehicle_kind == "truck" or vehicle_kind == "bus" else (7.8 if vehicle_kind == "van" else 8.8)))
-	_vel_xz = _vel_xz.lerp(desired_vel, minf(1.0, delta * lateral_grip))
+	_vel_xz = _vel_xz.lerp(desired_vel, 1.0 - exp(-lateral_grip * delta))
 
 	velocity.x = _vel_xz.x
 	velocity.z = _vel_xz.y
@@ -494,35 +541,74 @@ func _physics_process(delta: float) -> void:
 		if mesh_child != null:
 			mesh_child.rotation.x = _wheel_spin_angle
 	for sw: Node3D in _wheels_steer:
-		sw.rotation_degrees.y = lerpf(sw.rotation_degrees.y, -_steer_angle * 28.0, 12.0 * delta)
+		sw.rotation_degrees.y = lerpf(sw.rotation_degrees.y, -_steer_angle * 26.0, 1.0 - exp(-8.5 * delta))
 
-	# Subtle camera shake on hard crash / gunfire hit
-	if follow_camera != null:
-		if _shake_timer > 0.0:
-			follow_camera.h_offset = randf_range(-0.08, 0.08) * (_shake_timer / 0.32)
-			follow_camera.v_offset = randf_range(-0.06, 0.06) * (_shake_timer / 0.32)
-		else:
-			follow_camera.h_offset = 0.0
-			follow_camera.v_offset = 0.0
-
-	# Suspension dynamics (pitch under accel/brake, body roll in turns, subtle enter/exit settle bounce)
+	# Smooth suspension dynamics (no wall-clock road vibration so the frame stays calm and grounded)
 	if visual != null:
 		if _enter_bounce > 0.0:
 			_enter_bounce = maxf(0.0, _enter_bounce - delta * 2.4)
-		var bounce_y: float = -sin(_enter_bounce * PI) * 0.055 if _enter_bounce > 0.0 else 0.0
-		var road_vib: float = sin(Time.get_ticks_msec() * 0.025) * 0.008 * clampf(abs_spd / 12.0, 0.0, 1.0)
-		visual.position.y = lerpf(visual.position.y, bounce_y + road_vib, 14.0 * delta)
+		var bounce_y: float = -sin(_enter_bounce * PI) * 0.050 if _enter_bounce > 0.0 else 0.0
+		visual.position.y = lerpf(visual.position.y, bounce_y, 1.0 - exp(-10.0 * delta))
 		if max_lean_deg > 0.1:
-			var speed_frac: float = clampf(abs_spd / 9.0, 0.0, 1.0)
+			var speed_frac: float = clampf(abs_spd / 10.0, 0.0, 1.0)
 			var target_roll: float = -_steer_angle * speed_frac * deg_to_rad(max_lean_deg)
-			visual.rotation.z = lerp_angle(visual.rotation.z, target_roll, 9.0 * delta)
-			visual.rotation.x = lerpf(visual.rotation.x, clampf(throttle * -0.04, -0.05, 0.05), 8.0 * delta)
+			visual.rotation.z = lerp_angle(visual.rotation.z, target_roll, 1.0 - exp(-6.5 * delta))
+			visual.rotation.x = lerpf(visual.rotation.x, clampf(throttle * -0.025 + (0.032 if braking else 0.0), -0.032, 0.038), 1.0 - exp(-5.5 * delta))
 		else:
 			var roll_mult: float = 0.065 if (vehicle_kind == "truck" or vehicle_kind == "bus") else (0.056 if vehicle_kind == "van" else 0.048)
 			var target_pitch: float = clampf(throttle * -0.024 + (0.040 if braking else 0.0), -0.032, 0.045)
 			var target_roll_c: float = _steer_angle * clampf(abs_spd / 14.0, 0.0, 1.0) * roll_mult
-			visual.rotation.x = lerpf(visual.rotation.x, target_pitch, 7.0 * delta)
-			visual.rotation.z = lerpf(visual.rotation.z, target_roll_c, 7.0 * delta)
+			visual.rotation.x = lerpf(visual.rotation.x, target_pitch, 1.0 - exp(-7.0 * delta))
+			visual.rotation.z = lerpf(visual.rotation.z, target_roll_c, 1.0 - exp(-7.0 * delta))
+
+
+func _process(delta: float) -> void:
+	if not _occupied or _first_person or camera_rig == null:
+		if follow_camera != null:
+			follow_camera.h_offset = 0.0
+			follow_camera.v_offset = 0.0
+		return
+	var dt: float = clampf(delta, 0.0, 0.1)
+	var is_bike: bool = (vehicle_kind == "bike")
+	var desired_pos: Vector3 = global_position + Vector3(0.0, _cam_base_y, 0.0)
+	if not _cam_initialized or _cam_pos.distance_to(desired_pos) > 12.0:
+		snap_chase_camera()
+		return
+
+	# Decoupled exponential smoothing kills 60 Hz physics vs 30 Hz render jitter and curb pop
+	var w_xz: float = 1.0 - exp(-(12.0 if is_bike else 11.0) * dt)
+	var w_y: float = 1.0 - exp(-(6.5 if is_bike else 7.0) * dt)
+	_cam_pos.x = lerpf(_cam_pos.x, desired_pos.x, w_xz)
+	_cam_pos.z = lerpf(_cam_pos.z, desired_pos.z, w_xz)
+	_cam_pos.y = lerpf(_cam_pos.y, desired_pos.y, w_y)
+
+	var abs_spd: float = absf(_speed)
+	var yaw_rate: float = (5.5 if abs_spd > 2.5 else 3.2) if is_bike else (6.0 if abs_spd > 2.5 else 3.8)
+	_cam_yaw = lerp_angle(_cam_yaw, rotation.y, 1.0 - exp(-yaw_rate * dt))
+
+	# Gentle speed-based pullback, horizon pitch lift, and FOV (keeps the road clearly visible ahead)
+	var spd_norm: float = clampf(abs_spd / maxf(max_forward_speed, 1.0), 0.0, 1.0)
+	var target_len: float = _cam_base_len + spd_norm * (0.65 if is_bike else 0.50)
+	var target_pitch: float = _cam_base_pitch + spd_norm * deg_to_rad(1.6 if is_bike else 1.0)
+	var target_fov: float = _cam_base_fov + spd_norm * (5.0 if is_bike else 3.5)
+	_cam_pitch = lerpf(_cam_pitch, target_pitch, 1.0 - exp(-5.0 * dt))
+
+	# Horizon stays strictly level (zero roll/banking on camera)
+	camera_rig.global_position = _cam_pos
+	camera_rig.rotation = Vector3(0.0, _cam_yaw, 0.0)
+	if spring_arm != null:
+		spring_arm.rotation = Vector3(_cam_pitch, 0.0, 0.0)
+		spring_arm.spring_length = lerpf(spring_arm.spring_length, target_len, 1.0 - exp(-5.0 * dt))
+	if follow_camera != null:
+		follow_camera.fov = lerpf(follow_camera.fov, target_fov, 1.0 - exp(-4.5 * dt))
+		if _shake_timer > 0.0:
+			_shake_phase += dt * 42.0
+			var amp: float = 0.024 * clampf(_shake_timer / 0.18, 0.0, 1.0)
+			follow_camera.h_offset = sin(_shake_phase) * amp
+			follow_camera.v_offset = cos(_shake_phase * 1.3) * amp * 0.7
+		else:
+			follow_camera.h_offset = 0.0
+			follow_camera.v_offset = 0.0
 
 
 func _try_curb_step_up(move_dir: Vector3) -> void:

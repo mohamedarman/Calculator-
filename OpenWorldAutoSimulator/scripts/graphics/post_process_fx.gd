@@ -116,14 +116,16 @@ func _process(delta: float) -> void:
 		_smooth_blur_dir = Vector2.ZERO
 		_smooth_radial = 0.0
 	else:
-		var ang_x: float = (turn_vec.dot(right) / delta) * 0.0042 * _blur_scale
-		var ang_y: float = (-turn_vec.dot(up) / delta) * 0.0042 * _blur_scale
-		var target_dir: Vector2 = Vector2(clampf(ang_x, -0.018, 0.018), clampf(ang_y, -0.014, 0.014))
-		# Only engage radial speed blur above ~7 m/s (~25 km/h) so walking stays razor sharp
-		var speed_t: float = clampf((speed - 7.0) / 26.0, 0.0, 1.0)
-		var target_rad: float = speed_t * 0.032 * _blur_scale
-		_smooth_blur_dir = _smooth_blur_dir.lerp(target_dir, minf(1.0, delta * 12.0))
-		_smooth_radial = lerpf(_smooth_radial, target_rad, minf(1.0, delta * 10.0))
+		var ang_x: float = (turn_vec.dot(right) / delta) * 0.0014 * _blur_scale
+		var ang_y: float = (-turn_vec.dot(up) / delta) * 0.0014 * _blur_scale
+		var target_dir: Vector2 = Vector2(clampf(ang_x, -0.006, 0.006), clampf(ang_y, -0.004, 0.004))
+		# Only engage gentle radial speed blur above ~17 m/s (~61 km/h) so town riding stays sharp and stable
+		var speed_t: float = clampf((speed - 17.0) / 24.0, 0.0, 1.0)
+		var target_rad: float = speed_t * 0.010 * _blur_scale
+		var w_dir: float = 1.0 - exp(-10.0 * delta)
+		var w_rad: float = 1.0 - exp(-8.0 * delta)
+		_smooth_blur_dir = _smooth_blur_dir.lerp(target_dir, w_dir)
+		_smooth_radial = lerpf(_smooth_radial, target_rad, w_rad)
 
 	if _blur_mat != null:
 		_blur_mat.set_shader_parameter("blur_dir", _smooth_blur_dir)

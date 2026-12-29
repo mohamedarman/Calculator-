@@ -279,6 +279,8 @@ func _teleport_player(pos: Vector3, yaw_deg: float) -> void:
 	if _active_vehicle != null and is_instance_valid(_active_vehicle):
 		_active_vehicle.global_position = Vector3(pos.x, maxf(pos.y, 0.08), pos.z)
 		_active_vehicle.rotation.y = deg_to_rad(yaw_deg)
+		if _active_vehicle.has_method("snap_chase_camera"):
+			_active_vehicle.call("snap_chase_camera")
 		return
 	player.global_position = pos
 	player.velocity = Vector3.ZERO

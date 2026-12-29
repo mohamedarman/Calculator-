@@ -22,12 +22,13 @@ collision_mask = 3
 script = ExtResource("1_vc")
 vehicle_kind = "bike"
 display_name = "Sport Bike"
-max_forward_speed = 27.0
-max_reverse_speed = 4.5
-accel_rate = 14.5
-brake_rate = 22.0
-max_turn_rate = 2.45
-max_lean_deg = 22.0
+max_forward_speed = 21.0
+max_reverse_speed = 4.0
+accel_rate = 8.8
+brake_rate = 14.5
+coast_decel = 4.8
+max_turn_rate = 1.72
+max_lean_deg = 16.0
 exit_side_offset = 1.65
 interact_radius = 4.5
 
@@ -50,16 +51,16 @@ material_override = SubResource("Mat_Brake")
 mesh = SubResource("Mesh_TailLed")
 
 [node name="CameraRig" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.68, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.15, 0)
 
 [node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
 transform = Transform3D(1, 0, 0, 0, 0.981627, 0.190809, 0, -0.190809, 0.981627, 0, 0, 0)
 collision_mask = 1
-spring_length = 4.8
-margin = 0.25
+spring_length = 5.3
+margin = 0.28
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
-fov = 68.0
+fov = 64.0
 far = 950.0
 
 [node name="CockpitCamera" type="Camera3D" parent="."]
