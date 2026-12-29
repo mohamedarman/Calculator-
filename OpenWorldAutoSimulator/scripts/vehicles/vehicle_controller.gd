@@ -22,23 +22,39 @@ extends CharacterBody3D
 @onready var brake_light_r: MeshInstance3D = get_node_or_null("Visual/BrakeLightR") as MeshInstance3D
 @onready var rider_mesh: Node3D = get_node_or_null("Visual/Rider") as Node3D
 
+@export var max_health: float = 100.0
+
+signal damaged(hp: float, max_hp: float)
+
 var _wheels_spin: Array[Node3D] = []
 var _wheels_steer: Array[Node3D] = []
 var _gravity: float = 16.0
 var _speed: float = 0.0
+var _vel_xz: Vector2 = Vector2.ZERO
+var _steer_angle: float = 0.0
 var _occupied: bool = false
+var _paused: bool = false
 var _first_person: bool = false
 var _throttle_touch: float = 0.0
 var _steer_touch: float = 0.0
+var _handbrake_touch: bool = false
 var _wheel_spin_angle: float = 0.0
 var _enter_bounce: float = 0.0
+var _hp: float = 100.0
+var _crash_cd: float = 0.0
+var _shake_timer: float = 0.0
 var _mat_brake_off: StandardMaterial3D
 var _mat_brake_on: StandardMaterial3D
 var _rider_anim: AnimationPlayer = null
+var _engine_player: AudioStreamPlayer = null
+var _smoke_fx: GPUParticles3D = null
 
 
 func _ready() -> void:
 	floor_snap_length = 0.35
+	_hp = max_health
+	if vehicle_kind == "truck" and visual != null and visual.get_node_or_null("Model") == null:
+		TruckBuilder.build_truck_visual(visual)
 	if spring_arm != null:
 		spring_arm.add_excluded_object(get_rid())
 	if follow_camera != null:
@@ -67,6 +83,8 @@ func _ready() -> void:
 	_mat_brake_on.emission_energy_multiplier = 3.2
 	_set_brake_lights(false)
 	_build_headlights()
+	_build_engine_audio()
+	_build_damage_smoke()
 
 
 func _build_headlights() -> void:
@@ -84,10 +102,12 @@ func _build_headlights() -> void:
 		xs = [0.0]
 	elif vehicle_kind == "bus":
 		xs = [-0.78, 0.78]
+	elif vehicle_kind == "truck":
+		xs = [-0.82, 0.82]
 	else:
 		xs = [-0.52, 0.52]
-	var z_front: float = -0.88 if vehicle_kind == "bike" else (-1.36 if vehicle_kind == "auto" else (-4.18 if vehicle_kind == "bus" else -2.02))
-	var y_h: float = 0.78 if vehicle_kind == "bike" else (0.72 if vehicle_kind == "auto" else (1.02 if vehicle_kind == "bus" else 0.72))
+	var z_front: float = -0.88 if vehicle_kind == "bike" else (-1.36 if vehicle_kind == "auto" else (-4.18 if vehicle_kind == "bus" else (-3.32 if vehicle_kind == "truck" else -2.02)))
+	var y_h: float = 0.78 if vehicle_kind == "bike" else (0.72 if vehicle_kind == "auto" else (1.02 if vehicle_kind == "bus" else (0.88 if vehicle_kind == "truck" else 0.72)))
 
 	var bulb: SphereMesh = SphereMesh.new()
 	bulb.radius = 0.065 if vehicle_kind == "car" else (0.08 if is_bike else 0.11)
@@ -116,6 +136,73 @@ func _build_headlights() -> void:
 	spot.visible = false
 	add_child(spot)
 	set_meta("headlight_spot", spot)
+
+
+func _build_engine_audio() -> void:
+	_engine_player = AudioStreamPlayer.new()
+	_engine_player.name = "EngineAudio"
+	_engine_player.stream = ProceduralAudio.get_sfx("engine_loop")
+	_engine_player.volume_db = -18.0
+	_engine_player.autoplay = false
+	add_child(_engine_player)
+
+
+func _build_damage_smoke() -> void:
+	_smoke_fx = GPUParticles3D.new()
+	_smoke_fx.name = "DamageSmoke"
+	_smoke_fx.emitting = false
+	_smoke_fx.amount = 14
+	_smoke_fx.lifetime = 0.85
+	_smoke_fx.position = Vector3(0.0, 1.05, -1.6 if vehicle_kind != "bike" else -0.4)
+	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 1.0, 0.1)
+	pm.spread = 22.0
+	pm.initial_velocity_min = 1.1; pm.initial_velocity_max = 2.4
+	pm.gravity = Vector3(0.0, 1.2, 0.0)
+	_smoke_fx.process_material = pm
+	var sm: SphereMesh = SphereMesh.new()
+	sm.radius = 0.24; sm.height = 0.48; sm.radial_segments = 8; sm.rings = 4
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.28, 0.28, 0.30, 0.55)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = mat
+	_smoke_fx.draw_pass_1 = sm
+	add_child(_smoke_fx)
+
+
+func get_health_norm() -> float:
+	return clampf(_hp / maxf(max_health, 1.0), 0.0, 1.0)
+
+
+func repair() -> void:
+	_hp = max_health
+	if _smoke_fx != null:
+		_smoke_fx.emitting = false
+	damaged.emit(_hp, max_health)
+
+
+func apply_damage(dmg: float, hit_pos: Vector3 = Vector3.ZERO, _dir: Vector3 = Vector3.ZERO) -> bool:
+	var prev: float = _hp
+	_hp = maxf(0.0, _hp - maxf(0.0, dmg))
+	_shake_timer = minf(0.32, _shake_timer + 0.12)
+	if _smoke_fx != null:
+		_smoke_fx.emitting = get_health_norm() < 0.48
+	if _hp < prev:
+		damaged.emit(_hp, max_health)
+		if hit_pos != Vector3.ZERO and _occupied:
+			ProceduralAudio.play_one_shot(self, "crash_thud", -7.0, randf_range(0.88, 1.15))
+	return _hp <= 0.0 and prev > 0.0
+
+
+func set_paused(paused: bool) -> void:
+	_paused = paused
+	if _engine_player != null:
+		_engine_player.stream_paused = paused
+
+
+func set_handbrake_held(held: bool) -> void:
+	_handbrake_touch = held
 
 
 func set_headlights_intensity(night_factor: float) -> void:
@@ -238,7 +325,10 @@ func enter_vehicle() -> void:
 	_first_person = false
 	_throttle_touch = 0.0
 	_steer_touch = 0.0
+	_handbrake_touch = false
 	_enter_bounce = 1.0
+	if _engine_player != null and _engine_player.stream != null and not _engine_player.playing:
+		_engine_player.play()
 	if is_inside_tree():
 		_apply_camera_active(true)
 	if rider_mesh != null:
@@ -261,7 +351,12 @@ func exit_vehicle() -> Vector3:
 	_first_person = false
 	_throttle_touch = 0.0
 	_steer_touch = 0.0
+	_handbrake_touch = false
+	_speed *= 0.25
+	_vel_xz *= 0.25
 	_enter_bounce = 0.8
+	if _engine_player != null:
+		_engine_player.stop()
 	_apply_camera_active(false)
 	return _find_safe_exit_pos()
 
@@ -301,20 +396,31 @@ func _set_brake_lights(on: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if not is_inside_tree():
 		return
+	_crash_cd = maxf(0.0, _crash_cd - delta)
+	_shake_timer = maxf(0.0, _shake_timer - delta)
+
 	var throttle: float = 0.0
-	var steer: float = 0.0
-	if _occupied:
+	var steer_in: float = 0.0
+	var handbrake: bool = false
+	if _occupied and not _paused:
 		var kb_t: float = Input.get_axis("move_back", "move_forward")
 		var kb_s: float = Input.get_axis("move_left", "move_right")
 		throttle = kb_t if absf(kb_t) > 0.01 else _throttle_touch
-		steer = kb_s if absf(kb_s) > 0.01 else _steer_touch
+		steer_in = kb_s if absf(kb_s) > 0.01 else _steer_touch
+		handbrake = Input.is_action_pressed("handbrake") or _handbrake_touch
+
+	# Smooth progressive steering response
+	_steer_angle = lerpf(_steer_angle, steer_in, minf(1.0, delta * 9.5))
 
 	var in_pond: bool = MarudhamMapData.is_point_in_pond(Vector2(global_position.x, global_position.z))
-	var eff_max_fwd: float = max_forward_speed * (0.42 if in_pond else 1.0)
-	var eff_max_rev: float = max_reverse_speed * (0.45 if in_pond else 1.0)
+	var dmg_mult: float = 0.65 if get_health_norm() < 0.25 else 1.0
+	var eff_max_fwd: float = max_forward_speed * (0.42 if in_pond else 1.0) * dmg_mult
+	var eff_max_rev: float = max_reverse_speed * (0.45 if in_pond else 1.0) * dmg_mult
 
-	var braking: bool = false
-	if throttle > 0.05:
+	var braking: bool = handbrake
+	if handbrake:
+		_speed = move_toward(_speed, 0.0, brake_rate * 1.15 * delta)
+	elif throttle > 0.05:
 		if _speed < -0.2:
 			_speed = move_toward(_speed, 0.0, brake_rate * delta)
 			braking = true
@@ -331,15 +437,28 @@ func _physics_process(delta: float) -> void:
 
 	_set_brake_lights(braking or (_occupied and throttle < -0.05))
 
-	var abs_spd: float = absf(_speed)
-	if abs_spd > 0.15 and absf(steer) > 0.01:
-		var speed_factor: float = clampf(abs_spd / 4.5, 0.25, 1.0)
-		var dir_sign: float = 1.0 if _speed >= 0.0 else -1.0
-		rotation.y += -steer * max_turn_rate * speed_factor * dir_sign * delta
+	# Engine pitch scaling with live RPM
+	if _engine_player != null and _occupied:
+		var rpm: float = get_rpm_norm()
+		_engine_player.pitch_scale = lerpf(0.75, 1.95, rpm)
+		_engine_player.volume_db = lerpf(-22.0, -10.5, clampf(absf(_speed) / maxf(max_forward_speed, 1.0), 0.0, 1.0))
 
-	var fwd: Vector3 = -global_transform.basis.z
-	velocity.x = fwd.x * _speed
-	velocity.z = fwd.z * _speed
+	var abs_spd: float = absf(_speed)
+	if abs_spd > 0.15 and absf(_steer_angle) > 0.01:
+		var speed_factor: float = clampf(abs_spd / 4.2, 0.25, 1.0)
+		var dir_sign: float = 1.0 if _speed >= 0.0 else -1.0
+		var hb_yaw: float = 1.38 if (handbrake and abs_spd > 4.0) else 1.0
+		rotation.y += -_steer_angle * max_turn_rate * speed_factor * hb_yaw * dir_sign * delta
+
+	# Decoupled heading vs world XZ velocity for genuine lateral tire grip & handbrake drift
+	var fwd3: Vector3 = -global_transform.basis.z
+	var fwd2: Vector2 = Vector2(fwd3.x, fwd3.z).normalized()
+	var desired_vel: Vector2 = fwd2 * _speed
+	var lateral_grip: float = 2.6 if handbrake else (10.5 if vehicle_kind == "bike" else (6.8 if vehicle_kind == "truck" or vehicle_kind == "bus" else 8.8))
+	_vel_xz = _vel_xz.lerp(desired_vel, minf(1.0, delta * lateral_grip))
+
+	velocity.x = _vel_xz.x
+	velocity.z = _vel_xz.y
 	if is_on_floor():
 		velocity.y = 0.0
 	else:
@@ -348,7 +467,7 @@ func _physics_process(delta: float) -> void:
 	var prev_pos: Vector3 = global_position
 	move_and_slide()
 	if abs_spd > 0.2 and is_on_floor():
-		_try_curb_step_up(fwd * (1.0 if _speed >= 0.0 else -1.0))
+		_try_curb_step_up(fwd3 * (1.0 if _speed >= 0.0 else -1.0))
 
 	if get_slide_collision_count() > 0:
 		for i: int in range(get_slide_collision_count()):
@@ -357,7 +476,12 @@ func _physics_process(delta: float) -> void:
 			if absf(col.get_normal().y) < 0.45 and hit_h > 0.22:
 				var moved_h: float = Vector2(global_position.x - prev_pos.x, global_position.z - prev_pos.z).length() / maxf(delta, 0.001)
 				if moved_h < abs_spd * 0.55:
+					if abs_spd > 6.5 and _crash_cd <= 0.0:
+						var dmg: float = clampf((abs_spd - 5.0) * 1.4, 4.0, 22.0)
+						apply_damage(dmg, col.get_position(), col.get_normal())
+						_crash_cd = 0.45
 					_speed *= 0.35
+					_vel_xz *= 0.35
 				break
 
 	_wheel_spin_angle -= _speed * delta * 2.8
@@ -366,7 +490,16 @@ func _physics_process(delta: float) -> void:
 		if mesh_child != null:
 			mesh_child.rotation.x = _wheel_spin_angle
 	for sw: Node3D in _wheels_steer:
-		sw.rotation_degrees.y = lerpf(sw.rotation_degrees.y, -steer * 26.0, 10.0 * delta)
+		sw.rotation_degrees.y = lerpf(sw.rotation_degrees.y, -_steer_angle * 28.0, 12.0 * delta)
+
+	# Subtle camera shake on hard crash / gunfire hit
+	if follow_camera != null:
+		if _shake_timer > 0.0:
+			follow_camera.h_offset = randf_range(-0.08, 0.08) * (_shake_timer / 0.32)
+			follow_camera.v_offset = randf_range(-0.06, 0.06) * (_shake_timer / 0.32)
+		else:
+			follow_camera.h_offset = 0.0
+			follow_camera.v_offset = 0.0
 
 	# Suspension dynamics (pitch under accel/brake, body roll in turns, subtle enter/exit settle bounce)
 	if visual != null:
@@ -377,12 +510,13 @@ func _physics_process(delta: float) -> void:
 		visual.position.y = lerpf(visual.position.y, bounce_y + road_vib, 14.0 * delta)
 		if max_lean_deg > 0.1:
 			var speed_frac: float = clampf(abs_spd / 9.0, 0.0, 1.0)
-			var target_roll: float = -steer * speed_frac * deg_to_rad(max_lean_deg)
+			var target_roll: float = -_steer_angle * speed_frac * deg_to_rad(max_lean_deg)
 			visual.rotation.z = lerp_angle(visual.rotation.z, target_roll, 9.0 * delta)
 			visual.rotation.x = lerpf(visual.rotation.x, clampf(throttle * -0.04, -0.05, 0.05), 8.0 * delta)
 		else:
-			var target_pitch: float = clampf(throttle * -0.022 + (0.032 if braking else 0.0), -0.03, 0.035)
-			var target_roll_c: float = steer * clampf(abs_spd / 15.0, 0.0, 1.0) * 0.045
+			var roll_mult: float = 0.065 if (vehicle_kind == "truck" or vehicle_kind == "bus") else 0.048
+			var target_pitch: float = clampf(throttle * -0.024 + (0.040 if braking else 0.0), -0.032, 0.045)
+			var target_roll_c: float = _steer_angle * clampf(abs_spd / 14.0, 0.0, 1.0) * roll_mult
 			visual.rotation.x = lerpf(visual.rotation.x, target_pitch, 7.0 * delta)
 			visual.rotation.z = lerpf(visual.rotation.z, target_roll_c, 7.0 * delta)
 

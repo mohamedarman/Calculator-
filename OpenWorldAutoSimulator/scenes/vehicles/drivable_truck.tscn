@@ -1,0 +1,71 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicles/vehicle_controller.gd" id="1_vc"]
+[ext_resource type="PackedScene" path="res://scenes/player/human_character.tscn" id="2_hero"]
+
+[sub_resource type="BoxShape3D" id="Shape_Truck"]
+size = Vector3(2.38, 2.75, 6.75)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Brake"]
+albedo_color = Color(0.66, 0.06, 0.06, 1)
+emission_enabled = true
+emission = Color(0.66, 0.06, 0.06, 1)
+emission_energy_multiplier = 0.6
+
+[sub_resource type="BoxMesh" id="Mesh_TailLed"]
+size = Vector3(0.38, 0.14, 0.08)
+
+[node name="DrivableTruck" type="CharacterBody3D" groups=["drivable_vehicles"]]
+collision_layer = 2
+collision_mask = 3
+script = ExtResource("1_vc")
+vehicle_kind = "truck"
+display_name = "Cargo Truck"
+max_forward_speed = 18.5
+max_reverse_speed = 6.0
+accel_rate = 7.4
+brake_rate = 15.0
+coast_decel = 6.2
+max_turn_rate = 1.48
+exit_side_offset = 2.75
+interact_radius = 6.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.42, 0)
+shape = SubResource("Shape_Truck")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Rider" parent="Visual" instance=ExtResource("2_hero")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.45, 1.15, -2.25)
+visible = false
+
+[node name="BrakeLightL" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.82, 0.86, 3.36)
+cast_shadow = 0
+material_override = SubResource("Mat_Brake")
+mesh = SubResource("Mesh_TailLed")
+
+[node name="BrakeLightR" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, 0.86, 3.36)
+cast_shadow = 0
+material_override = SubResource("Mat_Brake")
+mesh = SubResource("Mesh_TailLed")
+
+[node name="CameraRig" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.35, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
+transform = Transform3D(1, 0, 0, 0, 0.968148, 0.25038, 0, -0.25038, 0.968148, 0, 0, 0)
+collision_mask = 1
+spring_length = 9.8
+margin = 0.35
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
+fov = 68.0
+far = 950.0
+
+[node name="CockpitCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.996195, 0.087156, 0, -0.087156, 0.996195, -0.45, 2.15, -2.95)
+fov = 74.0
+far = 950.0

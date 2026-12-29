@@ -15,6 +15,7 @@ const MAX_HIJACKED_PARKED: int = 6
 @onready var drivable_bike: CharacterBody3D = $DrivableBike
 @onready var drivable_bus: CharacterBody3D = $DrivableBus
 @onready var drivable_auto: CharacterBody3D = $DrivableAuto
+@onready var drivable_truck: CharacterBody3D = get_node_or_null("DrivableTruck") as CharacterBody3D
 @onready var traffic_manager: Node3D = $TrafficManager
 
 var _cam_rig: Node3D = null
@@ -24,13 +25,27 @@ var _hijacked_pool: Array[CharacterBody3D] = []
 var _nearby_traffic_node: Node3D = null
 var _nearby_traffic_info: Dictionary = {}
 var _gfx: GraphicsManager = null
+var _weapons: WeaponSystem = null
+var _combat_props: CombatProps = null
 
 
 func _ready() -> void:
 	Engine.max_fps = 30
 	_cam_rig = player.call("get_camera_rig") as Node3D
 	_vehicles = [drivable_car, drivable_bike, drivable_bus, drivable_auto]
+	if drivable_truck != null:
+		_vehicles.append(drivable_truck)
 	_teleport_player(world.call("get_spawn_position") as Vector3, float(world.call("get_spawn_yaw_deg")))
+
+	_weapons = WeaponSystem.new()
+	_weapons.name = "WeaponSystem"
+	player.add_child(_weapons)
+	_weapons.setup(player)
+
+	_combat_props = CombatProps.new()
+	_combat_props.name = "CombatProps"
+	add_child(_combat_props)
+	_combat_props.build(player, _weapons)
 
 	_gfx = GraphicsManager.new()
 	_gfx.name = "GraphicsManager"
@@ -41,6 +56,8 @@ func _ready() -> void:
 	hud.call("bind_targets", player, sun)
 	if hud.has_method("bind_graphics_manager"):
 		hud.call("bind_graphics_manager", _gfx)
+	if hud.has_method("bind_weapon_system"):
+		hud.call("bind_weapon_system", _weapons)
 	hud.connect("map_mode_changed", _on_map_mode_changed)
 	hud.connect("landmark_selected", _teleport_player)
 	hud.connect("enter_vehicle_requested", _on_enter_requested)
@@ -53,6 +70,10 @@ func _ready() -> void:
 
 func get_graphics_manager() -> GraphicsManager:
 	return _gfx
+
+
+func get_weapon_system() -> WeaponSystem:
+	return _weapons
 
 
 func _get_focus_position() -> Vector3:
@@ -102,10 +123,12 @@ func _process(_delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
-		if ke.pressed and not ke.echo and ke.keycode == KEY_C and _active_vehicle != null and is_instance_valid(_active_vehicle):
+		if not ke.pressed or ke.echo:
+			return
+		if ke.is_action_pressed("camera_toggle") and _active_vehicle != null and is_instance_valid(_active_vehicle):
 			if _active_vehicle.has_method("toggle_camera_mode"):
 				_active_vehicle.call("toggle_camera_mode")
-		elif ke.pressed and not ke.echo and (ke.keycode == KEY_E or ke.keycode == KEY_F):
+		elif ke.is_action_pressed("interact"):
 			if _active_vehicle != null:
 				_on_exit_vehicle()
 			elif _nearby_traffic_node != null and is_instance_valid(_nearby_traffic_node):
@@ -160,6 +183,8 @@ func _enter_vehicle_safe(veh: CharacterBody3D) -> void:
 	_active_vehicle = veh
 	player.visible = false
 	player.call("set_controls_enabled", false)
+	if _weapons != null:
+		_weapons.set_controls_enabled(false)
 	var col: CollisionShape3D = player.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if col != null:
 		col.set_deferred("disabled", true)
@@ -184,6 +209,8 @@ func _on_exit_vehicle() -> void:
 	if col != null:
 		col.set_deferred("disabled", false)
 	player.call("set_controls_enabled", true)
+	if _weapons != null:
+		_weapons.set_controls_enabled(not bool(hud.call("is_map_open")))
 	if _cam_rig != null:
 		if _cam_rig.has_method("snap_yaw"):
 			_cam_rig.call("snap_yaw", exit_yaw)
@@ -208,10 +235,14 @@ func _on_map_mode_changed(is_open: bool) -> void:
 		var vcam: Camera3D = _active_vehicle.call("get_follow_camera") as Camera3D
 		if vcam != null:
 			vcam.current = not is_open
+		if _weapons != null:
+			_weapons.set_controls_enabled(false)
 	else:
 		if _cam_rig != null:
 			_cam_rig.call("set_camera_active", not is_open)
 		player.call("set_controls_enabled", not is_open)
+		if _weapons != null:
+			_weapons.set_controls_enabled(not is_open)
 
 
 func _teleport_player(pos: Vector3, yaw_deg: float) -> void:

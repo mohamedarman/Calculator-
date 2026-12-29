@@ -125,6 +125,44 @@ func _process(delta: float) -> void:
 	else:
 		_play_smooth("run", clampf(horiz / maxf(run_ref_speed, 0.5), 0.80, 1.45), 0.14)
 
+	# Additive right-arm weapon pose synchronized with WeaponSystem
+	var ws: Node = _player.get_node_or_null("WeaponSystem")
+	if ws != null and ws.has_method("get_active_pose"):
+		var pose: String = str(ws.call("get_active_pose"))
+		var r_arm: Node3D = _parts.get("r_arm") as Node3D
+		var r_elb: Node3D = _parts.get("r_elbow") as Node3D
+		if r_arm != null and r_elb != null and pose != "none":
+			var kick: float = float(ws.call("get_recoil_kick"))
+			var sw: float = float(ws.call("get_swing_timer"))
+			var target_ax: float = 0.0
+			var target_az: float = 0.0
+			var target_ex: float = 0.0
+			match pose:
+				"aim":
+					target_ax = 86.0 + kick * 16.0
+					target_az = 6.0
+					target_ex = 10.0 - kick * 6.0
+				"hold_gun":
+					target_ax = 54.0 + kick * 14.0
+					target_az = 12.0
+					target_ex = 32.0
+				"hold_melee":
+					target_ax = 28.0
+					target_az = 18.0
+					target_ex = 24.0
+				"melee":
+					var p: float = clampf(sw / 0.28, 0.0, 1.0)
+					target_ax = lerpf(25.0, 118.0, sin(p * PI))
+					target_az = lerpf(16.0, -24.0, sin(p * PI))
+					target_ex = 18.0
+				"reload":
+					target_ax = 42.0
+					target_az = -28.0
+					target_ex = 72.0
+			r_arm.rotation_degrees.x = lerpf(r_arm.rotation_degrees.x, target_ax, minf(1.0, delta * 16.0))
+			r_arm.rotation_degrees.z = lerpf(r_arm.rotation_degrees.z, target_az, minf(1.0, delta * 16.0))
+			r_elb.rotation_degrees.x = lerpf(r_elb.rotation_degrees.x, target_ex, minf(1.0, delta * 16.0))
+
 
 func _track_rot(anim: Animation, path: String, times: Array[float], degs: Array[Vector3]) -> void:
 	var tr: int = anim.add_track(Animation.TYPE_VALUE)

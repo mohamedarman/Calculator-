@@ -117,6 +117,21 @@ var _gfx_manager: Node = null
 var _opt_quality: OptionButton = null
 var _opt_atmos: OptionButton = null
 
+var _weapon_sys: WeaponSystem = null
+var _btn_weapon: Button = null
+var _btn_fire: Button = null
+var _btn_aim: Button = null
+var _btn_reload: Button = null
+var _btn_handbrake: Button = null
+var _veh_hp_bar: ProgressBar = null
+var _crosshair: Control = null
+var _crosshair_dot: ColorRect = null
+var _toast_label: Label = null
+var _toast_timer: float = 0.0
+var _hit_flash_timer: float = 0.0
+var _fire_finger_id: int = -1
+var _hb_finger_id: int = -1
+
 
 func bind_graphics_manager(gfx: Node) -> void:
 	_gfx_manager = gfx
@@ -126,6 +141,61 @@ func bind_graphics_manager(gfx: Node) -> void:
 		_opt_quality.selected = int(_gfx_manager.get("current_quality"))
 	if _opt_atmos != null:
 		_opt_atmos.selected = int(_gfx_manager.get("current_atmosphere"))
+
+
+func bind_weapon_system(ws: WeaponSystem) -> void:
+	_weapon_sys = ws
+	if _weapon_sys == null:
+		return
+	_weapon_sys.weapon_changed.connect(_on_weapon_changed)
+	_weapon_sys.hit_confirmed.connect(func(is_down: bool, lbl: String) -> void:
+		_hit_flash_timer = 0.22
+		if is_down:
+			_show_toast("%s destroyed!" % lbl, Color(1.0, 0.85, 0.28, 1.0))
+	)
+	_weapon_sys.notice.connect(func(txt: String) -> void:
+		_show_toast(txt, Color(0.56, 0.94, 1.0, 1.0))
+	)
+	_on_weapon_changed(_weapon_sys.get_state())
+
+
+func _show_toast(msg: String, col: Color = Color.WHITE) -> void:
+	if _toast_label == null:
+		return
+	_toast_label.text = msg
+	_toast_label.add_theme_color_override("font_color", col)
+	_toast_label.visible = true
+	_toast_timer = 2.4
+
+
+func _on_weapon_changed(st: Dictionary) -> void:
+	if _btn_weapon == null:
+		return
+	var slot_n: int = int(st.get("slot", 1))
+	var wname: String = str(st.get("name", "Weapon"))
+	var kind: String = str(st.get("kind", "melee"))
+	if bool(st.get("in_temple_zone", false)):
+		_btn_weapon.text = "TEMPLE · HOLSTERED"
+	elif bool(st.get("reloading", false)):
+		_btn_weapon.text = "[%d] %s · RELOAD" % [slot_n, wname]
+	elif kind == "ranged":
+		_btn_weapon.text = "[%d] %s  %d/%d" % [slot_n, wname, int(st.get("mag", 0)), int(st.get("reserve", 0))]
+	else:
+		_btn_weapon.text = "[%d] %s · ∞" % [slot_n, wname]
+	if _btn_aim != null:
+		var is_aim: bool = bool(st.get("aiming", false))
+		_btn_aim.modulate = Color(0.42, 0.96, 1.0, 1.0) if is_aim else Color(1, 1, 1, 0.92)
+
+
+func _set_paused_state(paused: bool) -> void:
+	if _pause_overlay != null:
+		_pause_overlay.visible = paused
+	if _weapon_sys != null:
+		_weapon_sys.set_paused(paused)
+	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.has_method("set_paused"):
+		_active_vehicle.call("set_paused", paused)
+	if paused:
+		_clear_all_touch_states()
 
 
 func _build_pro_hud_widgets() -> void:
@@ -229,7 +299,7 @@ func _build_pro_hud_widgets() -> void:
 	_btn_pause.add_theme_font_size_override("font_size", 15)
 	_btn_pause.pressed.connect(func() -> void:
 		if _pause_overlay != null:
-			_pause_overlay.visible = not _pause_overlay.visible
+			_set_paused_state(not _pause_overlay.visible)
 	)
 	root_control.add_child(_btn_pause)
 
@@ -261,11 +331,11 @@ func _build_pro_hud_widgets() -> void:
 	title_l.add_theme_font_size_override("font_size", 20)
 	vb.add_child(title_l)
 	var b_res: Button = Button.new(); b_res.text = "Resume"; b_res.custom_minimum_size = Vector2(180, 38)
-	b_res.pressed.connect(func() -> void: _pause_overlay.visible = false)
+	b_res.pressed.connect(func() -> void: _set_paused_state(false))
 	vb.add_child(b_res)
 	var b_map: Button = Button.new(); b_map.text = "Open Map"; b_map.custom_minimum_size = Vector2(180, 38)
 	b_map.pressed.connect(func() -> void:
-		_pause_overlay.visible = false
+		_set_paused_state(false)
 		set_map_open(true)
 	)
 	vb.add_child(b_map)
@@ -338,6 +408,150 @@ func _build_pro_hud_widgets() -> void:
 	j_knob_sb.set_corner_radius_all(48)
 	joystick_knob.add_theme_stylebox_override("panel", j_knob_sb)
 
+	# 7. Fictional Weapon HUD (Weapon cycle pill, AIM/FIRE/R buttons, Crosshair, Toast banner)
+	_btn_weapon = Button.new()
+	_btn_weapon.name = "BtnWeaponSelect"
+	_btn_weapon.text = "[2] Dart Pistol  12/60"
+	_btn_weapon.focus_mode = Control.FOCUS_NONE
+	_btn_weapon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_btn_weapon.offset_left = -418.0
+	_btn_weapon.offset_top = 60.0
+	_btn_weapon.offset_right = -202.0
+	_btn_weapon.offset_bottom = 92.0
+	_btn_weapon.add_theme_font_size_override("font_size", 12)
+	_btn_weapon.add_theme_stylebox_override("normal", _make_circle_style(Color(0.06, 0.09, 0.14, 0.80), Color(0.28, 0.88, 1.0, 0.80), 12))
+	_btn_weapon.pressed.connect(func() -> void:
+		if _weapon_sys != null:
+			_weapon_sys.cycle_weapon(1)
+	)
+	root_control.add_child(_btn_weapon)
+
+	_btn_fire = Button.new()
+	_btn_fire.name = "BtnFire"
+	_btn_fire.text = "FIRE"
+	_btn_fire.focus_mode = Control.FOCUS_NONE
+	_btn_fire.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_btn_fire.offset_left = -316.0
+	_btn_fire.offset_top = -172.0
+	_btn_fire.offset_right = -236.0
+	_btn_fire.offset_bottom = -92.0
+	_btn_fire.add_theme_font_size_override("font_size", 15)
+	_btn_fire.add_theme_stylebox_override("normal", _make_circle_style(Color(0.76, 0.18, 0.14, 0.82), Color(1.0, 0.72, 0.42, 0.92), 40))
+	_btn_fire.button_down.connect(func() -> void:
+		if _weapon_sys != null: _weapon_sys.set_touch_fire(true)
+	)
+	_btn_fire.button_up.connect(func() -> void:
+		if _weapon_sys != null: _weapon_sys.set_touch_fire(false)
+	)
+	root_control.add_child(_btn_fire)
+
+	_btn_aim = Button.new()
+	_btn_aim.name = "BtnAim"
+	_btn_aim.text = "AIM"
+	_btn_aim.focus_mode = Control.FOCUS_NONE
+	_btn_aim.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_btn_aim.offset_left = -222.0
+	_btn_aim.offset_top = -238.0
+	_btn_aim.offset_right = -156.0
+	_btn_aim.offset_bottom = -172.0
+	_btn_aim.add_theme_font_size_override("font_size", 13)
+	_btn_aim.add_theme_stylebox_override("normal", _make_circle_style(Color(0.08, 0.14, 0.22, 0.78), Color(0.32, 0.90, 1.0, 0.85), 34))
+	_btn_aim.pressed.connect(func() -> void:
+		if _weapon_sys != null: _weapon_sys.toggle_aim()
+	)
+	root_control.add_child(_btn_aim)
+
+	_btn_reload = Button.new()
+	_btn_reload.name = "BtnReload"
+	_btn_reload.text = "R"
+	_btn_reload.focus_mode = Control.FOCUS_NONE
+	_btn_reload.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_btn_reload.offset_left = -132.0
+	_btn_reload.offset_top = -256.0
+	_btn_reload.offset_right = -78.0
+	_btn_reload.offset_bottom = -202.0
+	_btn_reload.add_theme_font_size_override("font_size", 15)
+	_btn_reload.add_theme_stylebox_override("normal", _make_circle_style(Color(0.08, 0.10, 0.14, 0.76), Color(0.92, 0.94, 0.98, 0.78), 28))
+	_btn_reload.pressed.connect(func() -> void:
+		if _weapon_sys != null: _weapon_sys.request_reload()
+	)
+	root_control.add_child(_btn_reload)
+
+	# 8. Driving Handbrake (HB) button + Vehicle Health Bar
+	_btn_handbrake = Button.new()
+	_btn_handbrake.name = "BtnHandbrake"
+	_btn_handbrake.text = "HB"
+	_btn_handbrake.focus_mode = Control.FOCUS_NONE
+	_btn_handbrake.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_btn_handbrake.offset_left = -356.0
+	_btn_handbrake.offset_top = -124.0
+	_btn_handbrake.offset_right = -292.0
+	_btn_handbrake.offset_bottom = -60.0
+	_btn_handbrake.visible = false
+	_btn_handbrake.add_theme_font_size_override("font_size", 14)
+	_btn_handbrake.add_theme_stylebox_override("normal", _make_circle_style(Color(0.32, 0.10, 0.10, 0.80), Color(1.0, 0.52, 0.24, 0.90), 32))
+	_btn_handbrake.button_down.connect(func() -> void:
+		if _active_vehicle != null and _active_vehicle.has_method("set_handbrake_held"):
+			_active_vehicle.call("set_handbrake_held", true)
+	)
+	_btn_handbrake.button_up.connect(func() -> void:
+		if _active_vehicle != null and _active_vehicle.has_method("set_handbrake_held"):
+			_active_vehicle.call("set_handbrake_held", false)
+	)
+	root_control.add_child(_btn_handbrake)
+
+	_veh_hp_bar = ProgressBar.new()
+	_veh_hp_bar.name = "VehicleHPBar"
+	_veh_hp_bar.min_value = 0.0; _veh_hp_bar.max_value = 100.0; _veh_hp_bar.value = 100.0
+	_veh_hp_bar.show_percentage = false
+	_veh_hp_bar.visible = false
+	_veh_hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veh_hp_bar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_veh_hp_bar.offset_left = -152.0
+	_veh_hp_bar.offset_top = -278.0
+	_veh_hp_bar.offset_right = -24.0
+	_veh_hp_bar.offset_bottom = -268.0
+	var hp_bg: StyleBoxFlat = StyleBoxFlat.new(); hp_bg.bg_color = Color(0.06, 0.08, 0.10, 0.72); hp_bg.set_corner_radius_all(6)
+	var hp_fill: StyleBoxFlat = StyleBoxFlat.new(); hp_fill.bg_color = Color(0.28, 0.92, 0.44, 0.92); hp_fill.set_corner_radius_all(6)
+	_veh_hp_bar.add_theme_stylebox_override("background", hp_bg)
+	_veh_hp_bar.add_theme_stylebox_override("fill", hp_fill)
+	root_control.add_child(_veh_hp_bar)
+	if look_hint != null:
+		look_hint.offset_top = -286.0
+		look_hint.offset_bottom = -262.0
+
+	# 9. Crisp Dynamic Center Crosshair + Toast Feedback Label
+	_crosshair = Control.new()
+	_crosshair.name = "Crosshair"
+	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crosshair_dot = ColorRect.new()
+	_crosshair_dot.size = Vector2(6, 6); _crosshair_dot.position = Vector2(-3, -3)
+	_crosshair_dot.color = Color(0.45, 0.96, 1.0, 0.85)
+	_crosshair_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crosshair.add_child(_crosshair_dot)
+	for tick: Vector2 in [Vector2(-14, -1), Vector2(6, -1), Vector2(-1, -14), Vector2(-1, 6)]:
+		var tr: ColorRect = ColorRect.new()
+		tr.size = Vector2(8, 2) if absf(tick.x) > 2.0 else Vector2(2, 8)
+		tr.position = tick
+		tr.color = Color(0.95, 0.98, 1.0, 0.76)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_crosshair.add_child(tr)
+	root_control.add_child(_crosshair)
+
+	_toast_label = Label.new()
+	_toast_label.name = "ToastNotice"
+	_toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast_label.offset_left = -220.0; _toast_label.offset_right = 220.0
+	_toast_label.offset_top = 104.0; _toast_label.offset_bottom = 132.0
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_size_override("font_size", 15)
+	_toast_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	_toast_label.add_theme_constant_override("shadow_offset_y", 2)
+	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_label.visible = false
+	root_control.add_child(_toast_label)
+
 
 func _build_landmark_buttons() -> void:
 	for lm: Dictionary in MarudhamMapData.LANDMARKS:
@@ -367,6 +581,7 @@ func _enter_label_for(kind: String) -> String:
 		"bike": return "RIDE BIKE"
 		"bus": return "ENTER BUS"
 		"auto": return "ENTER AUTO"
+		"truck": return "ENTER TRUCK"
 		_: return "ENTER CAR"
 
 
@@ -375,6 +590,7 @@ func _exit_label_for(kind: String) -> String:
 		"bike": return "EXIT BIKE"
 		"bus": return "EXIT BUS"
 		"auto": return "EXIT AUTO"
+		"truck": return "EXIT TRUCK"
 		_: return "EXIT CAR"
 
 
@@ -426,7 +642,12 @@ func get_debug_state() -> Dictionary:
 func _clear_all_touch_states() -> void:
 	_move_finger_id = -1; _look_finger_id = -1; _run_finger_id = -1; _jump_finger_id = -1
 	_steer_l_id = -1; _steer_r_id = -1; _gas_id = -1; _brake_id = -1
+	_fire_finger_id = -1; _hb_finger_id = -1
 	_mouse_move_active = false; _mouse_look_active = false; _mouse_drive_action = ""
+	if _weapon_sys != null:
+		_weapon_sys.set_touch_fire(false)
+	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.has_method("set_handbrake_held"):
+		_active_vehicle.call("set_handbrake_held", false)
 	_reset_joystick()
 	_push_drive_inputs()
 
@@ -443,6 +664,20 @@ func _apply_mode_ui() -> void:
 	speed_label.visible = not _map_open and driving
 	if _speedometer != null:
 		_speedometer.visible = not _map_open and driving
+	if _btn_handbrake != null:
+		_btn_handbrake.visible = not _map_open and driving
+	if _veh_hp_bar != null:
+		_veh_hp_bar.visible = not _map_open and driving
+	if _btn_weapon != null:
+		_btn_weapon.visible = not _map_open and not driving
+	if _btn_fire != null:
+		_btn_fire.visible = not _map_open and not driving
+	if _btn_aim != null:
+		_btn_aim.visible = not _map_open and not driving
+	if _btn_reload != null:
+		_btn_reload.visible = not _map_open and not driving
+	if _crosshair != null:
+		_crosshair.visible = not _map_open and not driving
 	if _btn_cam_mode != null:
 		_btn_cam_mode.visible = not _map_open and driving
 		if driving and _active_vehicle.has_method("is_first_person"):
@@ -459,6 +694,13 @@ func _process(delta: float) -> void:
 		fps_label.text = "MARUDHAM  |  FPS: %d / %s" % [fps, cap_txt]
 		_fps_accum = 0.0
 
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0 and _toast_label != null:
+			_toast_label.visible = false
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
+
 	var ref_pos: Vector3 = Vector3.ZERO
 	var has_pos: bool = false
 	if _active_vehicle != null and is_instance_valid(_active_vehicle):
@@ -474,6 +716,10 @@ func _process(delta: float) -> void:
 			var gear_s: String = str(_active_vehicle.call("get_gear_label")) if _active_vehicle.has_method("get_gear_label") else "1"
 			var rpm_v: float = float(_active_vehicle.call("get_rpm_norm")) if _active_vehicle.has_method("get_rpm_norm") else 0.2
 			_speedometer.call("update_telemetry", kmh, rpm_v, gear_s)
+		if _veh_hp_bar != null and _active_vehicle.has_method("get_health_norm"):
+			var hp_n: float = float(_active_vehicle.call("get_health_norm"))
+			_veh_hp_bar.value = hp_n * 100.0
+			_veh_hp_bar.modulate = Color(0.32, 1.0, 0.44) if hp_n > 0.55 else (Color(1.0, 0.80, 0.24) if hp_n > 0.28 else Color(1.0, 0.28, 0.22))
 	elif _player != null and is_instance_valid(_player):
 		var ppos: Vector3 = (_player as Node3D).global_position
 		ref_pos = ppos; has_pos = true
@@ -485,6 +731,17 @@ func _process(delta: float) -> void:
 		var j_lbl: Label = btn_jump_visual.get_node_or_null("Label") as Label
 		if j_lbl != null:
 			j_lbl.text = "OUT" if swim_on else "JUMP"
+		if _crosshair != null and _crosshair_dot != null and _weapon_sys != null:
+			var hov: bool = _weapon_sys.is_hovering_target()
+			if _hit_flash_timer > 0.0:
+				_crosshair_dot.color = Color(1.0, 0.86, 0.18, 1.0)
+				_crosshair.scale = Vector2(1.32, 1.32)
+			elif hov:
+				_crosshair_dot.color = Color(1.0, 0.34, 0.24, 1.0)
+				_crosshair.scale = Vector2(1.12, 1.12)
+			else:
+				_crosshair_dot.color = Color(0.45, 0.96, 1.0, 0.85)
+				_crosshair.scale = Vector2.ONE if not _weapon_sys.is_aiming() else Vector2(0.84, 0.84)
 
 	if has_pos and _nav_label != null:
 		var t_dist: int = int(round(Vector2(ref_pos.x, ref_pos.z).distance_to(Vector2(-48.0, -14.0))))
@@ -551,6 +808,8 @@ func _is_blocked_by_hud(pos: Vector2) -> bool:
 	if _hit_control(btn_shadows, pos, 6.0) or _hit_control(btn_cap, pos, 6.0) or _hit_control(btn_map, pos, 8.0):
 		return true
 	if _hit_control(btn_enter_vehicle, pos, 10.0) or _hit_control(btn_exit_vehicle, pos, 10.0):
+		return true
+	if _hit_control(_btn_weapon, pos, 8.0) or _hit_control(_btn_fire, pos, 12.0) or _hit_control(_btn_aim, pos, 10.0) or _hit_control(_btn_reload, pos, 10.0) or _hit_control(_btn_handbrake, pos, 12.0):
 		return true
 	var tl: Control = root_control.get_node_or_null("TopLeftBar") as Control
 	var tr: Control = root_control.get_node_or_null("TopRightPanel") as Control
