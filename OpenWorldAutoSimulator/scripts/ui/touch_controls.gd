@@ -510,7 +510,7 @@ func _build_pro_hud_widgets() -> void:
 	_opt_atmos.custom_minimum_size = Vector2(180, 32)
 	for an: String in ["Daytime", "Sunset", "Night", "Rainy"]:
 		_opt_atmos.add_item(an)
-	_opt_atmos.selected = 1
+	_opt_atmos.selected = 0
 	_opt_atmos.item_selected.connect(func(idx: int) -> void:
 		if _gfx_manager != null and _gfx_manager.has_method("set_atmosphere"):
 			_gfx_manager.call("set_atmosphere", idx)
@@ -798,6 +798,8 @@ func _apply_mode_ui() -> void:
 		_btn_weapon.visible = not _map_open and not driving
 	if _btn_fire != null:
 		_btn_fire.visible = not _map_open and not driving
+		if not _btn_fire.visible and _weapon_sys != null:
+			_weapon_sys.set_touch_fire(false)
 	if _btn_aim != null:
 		_btn_aim.visible = not _map_open and not driving
 	if _btn_reload != null:
@@ -949,6 +951,12 @@ func _is_blocked_by_hud(pos: Vector2) -> bool:
 	return false
 
 
+func is_hud_blocking_point(screen_pos: Vector2) -> bool:
+	if _map_open:
+		return true
+	return _is_blocked_by_hud(_to_canvas(screen_pos))
+
+
 func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 	var pos: Vector2 = _to_canvas(ev.position)
 	if ev.pressed:
@@ -1020,31 +1028,36 @@ func _handle_desktop_mouse_button(ev: InputEventMouseButton) -> void:
 	if ev.button_index != MOUSE_BUTTON_LEFT:
 		return
 	var pos: Vector2 = _to_canvas(ev.position)
+	var vp: Viewport = get_viewport()
 	if ev.pressed:
 		if _is_blocked_by_hud(pos):
 			return
 		if _active_vehicle != null:
-			if _hit_control(btn_gas, pos, 6.0): _mouse_drive_action = "gas"; _push_drive_inputs(); return
-			if _hit_control(btn_brake, pos, 6.0): _mouse_drive_action = "brake"; _push_drive_inputs(); return
-			if _hit_control(btn_steer_left, pos, 6.0): _mouse_drive_action = "left"; _push_drive_inputs(); return
-			if _hit_control(btn_steer_right, pos, 6.0): _mouse_drive_action = "right"; _push_drive_inputs(); return
+			if _hit_control(btn_gas, pos, 6.0): _mouse_drive_action = "gas"; _push_drive_inputs(); vp.set_input_as_handled(); return
+			if _hit_control(btn_brake, pos, 6.0): _mouse_drive_action = "brake"; _push_drive_inputs(); vp.set_input_as_handled(); return
+			if _hit_control(btn_steer_left, pos, 6.0): _mouse_drive_action = "left"; _push_drive_inputs(); vp.set_input_as_handled(); return
+			if _hit_control(btn_steer_right, pos, 6.0): _mouse_drive_action = "right"; _push_drive_inputs(); vp.set_input_as_handled(); return
 			return
 		if _hit_control(btn_jump_visual, pos, 6.0):
 			btn_jump_visual.add_theme_stylebox_override("panel", _style_jump_on)
 			if _player != null:
 				_player.call("request_jump")
+			vp.set_input_as_handled()
 			return
 		if _hit_control(btn_run_visual, pos, 6.0):
 			_set_run_toggled(not _run_toggled)
+			vp.set_input_as_handled()
 			return
 		if _hit_control(joystick_base, pos, 28.0):
 			_mouse_move_active = true
 			_joystick_center = joystick_base.get_global_rect().get_center()
 			_update_joystick(pos)
+			vp.set_input_as_handled()
 			return
-		var vp_size: Vector2 = get_viewport().get_visible_rect().size
+		var vp_size: Vector2 = vp.get_visible_rect().size
 		if pos.x >= vp_size.x * 0.48:
 			_mouse_look_active = true
+			vp.set_input_as_handled()
 	else:
 		if _mouse_drive_action != "":
 			_mouse_drive_action = ""

@@ -2,214 +2,520 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MARUDHAM — Play Free in Your Browser (Open-World Indian Town)</title>
-<meta name="description" content="Play MARUDHAM, an open-world 3D South Indian town driving and exploration game, directly in your browser. No download, sign-in, or payment required.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0e141b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e141b'/%3E%3Cpath d='M32 10 L46 28 L42 28 L48 44 L16 44 L22 28 L18 28 Z' fill='%23f5b93a'/%3E%3Crect x='26' y='34' width='12' height='16' fill='%230e141b'/%3E%3Crect x='14' y='44' width='36' height='8' fill='%23d95b38'/%3E%3C/svg%3E">
+<title>MARUDHAM — Play Free in Browser</title>
+<meta name="description" content="Explore MARUDHAM, a free 3D open-world South Indian town simulator right in your browser. No download, sign-in, or payment required.">
 <style>
   :root {
-    --bg: #0f1419;
-    --card: #161d25;
-    --ink: #eef2f5;
-    --muted: #a4b1bd;
+    --bg: #0c1218;
+    --surface: #141d26;
+    --surface-2: #1c2733;
+    --ink: #f1f5f9;
+    --muted: #9eb0c0;
     --accent: #f5b93a;
-    --accent-dark: #c98c12;
-    --teal: #34c2b5;
-    --border: rgba(255,255,255,0.10);
+    --accent-hover: #ffd166;
+    --teal: #34d3c5;
+    --border: rgba(255,255,255,0.11);
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0;
     padding: 0;
+    width: 100%;
+    height: 100%;
     background: var(--bg);
     color: var(--ink);
     font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    line-height: 1.5;
+    overscroll-behavior: none;
   }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 16px 18px 40px; }
-  header {
+  body.playing {
+    overflow: hidden;
+    position: fixed;
+    inset: 0;
+    touch-action: none;
+  }
+
+  /* ---- LANDING SCREEN (clean, mobile-first, fits comfortably on 1 screen) ---- */
+  #landing {
+    min-height: 100dvh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
+    background:
+      radial-gradient(circle at 50% 18%, rgba(245,185,58,0.16), transparent 52%),
+      radial-gradient(circle at 80% 80%, rgba(52,211,197,0.10), transparent 48%),
+      var(--bg);
+  }
+  body.playing #landing { display: none; }
+
+  .hero {
+    width: 100%;
+    max-width: 680px;
+    text-align: center;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--teal);
+    border: 1px solid rgba(52,211,197,0.35);
+    background: rgba(52,211,197,0.08);
+    margin-bottom: 12px;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(2.1rem, 7vw, 3.3rem);
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    line-height: 1.05;
+  }
+  .subtitle {
+    margin: 8px auto 18px;
+    max-width: 520px;
+    font-size: clamp(0.92rem, 2.8vw, 1.04rem);
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .cta-row {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 8px 0 14px;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 10px;
   }
-  .brand h1 { margin: 0; font-size: 1.65rem; letter-spacing: 0.04em; color: var(--accent); }
-  .brand p { margin: 2px 0 0; font-size: 0.92rem; color: var(--muted); }
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; }
   .btn {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 10px 16px; border-radius: 10px; border: 1px solid var(--border);
-    background: var(--card); color: var(--ink); font-weight: 700; font-size: 0.9rem;
-    text-decoration: none; cursor: pointer;
-  }
-  .btn:hover { border-color: var(--accent); }
-  .btn-primary { background: var(--accent); color: #161206; border-color: var(--accent); }
-  .btn-primary:hover { background: #ffd05c; }
-  .stage-card {
-    position: relative;
-    background: #000;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 16px 42px rgba(0,0,0,0.45);
-    aspect-ratio: 16 / 9;
-    width: 100%;
-    min-height: 360px;
-  }
-  .stage-card iframe {
-    width: 100%; height: 100%; border: 0; display: block;
-    background: #090d12;
-  }
-  .stage-overlay {
-    position: absolute; inset: 0;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 24px;
-    background: radial-gradient(circle at 50% 35%, rgba(28,44,62,0.92), rgba(9,13,18,0.98));
-  }
-  .stage-overlay.hidden { display: none; }
-  .stage-overlay h2 { margin: 0 0 8px; font-size: 1.9rem; color: var(--accent); }
-  .stage-overlay p { max-width: 560px; margin: 0 0 18px; color: var(--muted); font-size: 0.98rem; }
-  .pill-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 20px; }
-  .pill {
-    font-size: 0.8rem; font-weight: 600; color: var(--teal);
-    border: 1px solid rgba(52,194,181,0.35); background: rgba(52,194,181,0.08);
-    padding: 4px 10px; border-radius: 999px;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-    gap: 16px;
-    margin-top: 20px;
-  }
-  .card {
-    background: var(--card);
-    border: 1px solid var(--border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 18px;
     border-radius: 12px;
-    padding: 16px 18px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.94rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
   }
-  .card h3 { margin: 0 0 10px; font-size: 1.05rem; color: var(--accent); }
-  .card p, .card li { font-size: 0.92rem; color: #d5dee6; }
-  .card ul { margin: 0; padding-left: 18px; }
-  .card li { margin-bottom: 6px; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+  .btn:active { transform: scale(0.97); }
+  .btn:hover { border-color: var(--accent); }
+  .btn-play {
+    background: var(--accent);
+    color: #161105;
+    border-color: var(--accent);
+    font-size: 1.08rem;
+    padding: 15px 34px;
+    box-shadow: 0 10px 28px rgba(245,185,58,0.28);
+    min-width: 220px;
+  }
+  .btn-play:hover { background: var(--accent-hover); }
+  .load-note {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin: 4px 0 18px;
+  }
+
+  /* Compact Tab Panel (keeps phone landing screen tidy & scannable) */
+  .info-panel {
+    width: 100%;
+    max-width: 680px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    text-align: left;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-bottom: 1px solid var(--border);
+    background: rgba(0,0,0,0.20);
+  }
+  .tab-btn {
+    padding: 12px 8px;
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .tab-btn.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    background: rgba(245,185,58,0.06);
+  }
+  .tab-body {
+    display: none;
+    padding: 16px 18px;
+    font-size: 0.9rem;
+    color: #dce5ed;
+    line-height: 1.5;
+  }
+  .tab-body.active { display: block; }
+  .tab-body ul { margin: 0; padding-left: 18px; }
+  .tab-body li { margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; }
   kbd {
-    display: inline-block; padding: 1px 6px; border-radius: 5px;
-    background: #232d38; border: 1px solid rgba(255,255,255,0.16);
-    font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.8rem;
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    border: 1px solid rgba(255,255,255,0.16);
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 0.76rem;
   }
-  footer {
-    margin-top: 24px; text-align: center; font-size: 0.82rem; color: var(--muted);
+  .foot {
+    margin-top: 16px;
+    font-size: 0.76rem;
+    color: var(--muted);
+    text-align: center;
+    max-width: 680px;
   }
-  footer a { color: var(--teal); }
+  .foot a { color: var(--teal); text-decoration: none; }
+  .foot a:hover { text-decoration: underline; }
+
+  /* ---- FULL-VIEWPORT PLAY MODE (zero scroll, full 100dvw x 100dvh canvas) ---- */
+  #gameShell {
+    display: none;
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    background: #000;
+    z-index: 10;
+    touch-action: none;
+  }
+  body.playing #gameShell { display: block; }
+  #gameFrame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    background: #000;
+    touch-action: none;
+  }
+
+  /* Minimal unobtrusive top-center floating pill (keeps left & right game HUD unobstructed!) */
+  .float-bar {
+    position: fixed;
+    top: max(6px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    display: flex;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 999px;
+    background: rgba(10, 15, 22, 0.62);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.16);
+  }
+  .mini-btn {
+    border: 0;
+    background: transparent;
+    color: #eef2f5;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mini-btn:hover, .mini-btn:active { background: rgba(245,185,58,0.22); color: var(--accent); }
+
+  /* Friendly non-blocking Rotate hint ONLY on narrow portrait phones while playing */
+  #rotateBanner {
+    display: none;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 35;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(14, 20, 28, 0.94);
+    border: 1px solid rgba(245,185,58,0.55);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+    font-size: 0.84rem;
+    color: var(--ink);
+  }
+  @media (max-width: 900px) and (orientation: portrait) {
+    body.playing #rotateBanner:not(.dismissed) { display: flex; }
+  }
+  #rotateBanner .r-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .btn-xs {
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--accent);
+    color: #161105;
+    font-weight: 800;
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+  .btn-xs.ghost { background: transparent; color: var(--muted); }
+
+  /* Slide-over Quick Guide Modal while playing */
+  #guideModal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(4, 8, 12, 0.74);
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  #guideModal.open { display: flex; }
+  .guide-card {
+    width: 100%;
+    max-width: 540px;
+    max-height: 88dvh;
+    overflow-y: auto;
+    background: var(--surface);
+    border: 1px solid rgba(245,185,58,0.45);
+    border-radius: 16px;
+    padding: 18px 20px;
+  }
+  .guide-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .guide-head h2 { margin: 0; font-size: 1.15rem; color: var(--accent); }
+  .guide-close {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .guide-card p, .guide-card li { font-size: 0.86rem; color: #dce5ed; }
+  .guide-card ul { margin: 6px 0 12px; padding-left: 18px; }
+  .guide-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand">
+
+  <!-- CLEAN MOBILE-FIRST LANDING VIEW -->
+  <main id="landing">
+    <div class="hero">
+      <div class="badge">● FREE BROWSER GAME · NO SIGN-IN</div>
       <h1>MARUDHAM</h1>
-      <p>Playable 3D Open-World South Indian Town Simulator · Free in Browser</p>
-    </div>
-    <div class="actions">
-      <button class="btn btn-primary" id="btnPlayTop">▶ Play Now</button>
-      <button class="btn" id="btnFullscreen">⛶ Fullscreen</button>
-      <a class="btn" href="https://github.com/mohamedarman/Calculator-/releases/download/v1.2.0-phase-a/oas_marudham_phase_a.apk" target="_blank" rel="noopener">Android APK (Optional)</a>
-    </div>
-  </header>
+      <p class="subtitle">Explore a sunlit 3D South Indian town — walkable 7-tier temple, 200+ varied buildings, cars, bikes, buses, vans, trucks &amp; auto-rickshaws. Race the 3:00 landmark tour, then play again or free roam.</p>
 
-  <section class="stage-card" id="stageCard">
-    <iframe id="gameFrame" title="MARUDHAM 3D Open-World Game" allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe>
-    <div class="stage-overlay" id="overlay">
-      <h2>Play MARUDHAM in Your Browser</h2>
-      <p>Explore a fictional Tamil Nadu town featuring 200+ detailed South Indian buildings, a walkable 7-tier Dravidian temple, cars, bikes, buses, vans, trucks, and auto-rickshaws. Race the clock through all 5 landmark checkpoints — then hit <strong>Play Again</strong> or switch to Free Roam!</p>
-      <div class="pill-row">
-        <span class="pill">No Download</span>
-        <span class="pill">No Sign-In</span>
-        <span class="pill">100% Free</span>
-        <span class="pill">Desktop &amp; Mobile Touch</span>
+      <div class="cta-row">
+        <button class="btn btn-play" id="btnPlay">▶ PLAY NOW</button>
+        <a class="btn" href="https://github.com/mohamedarman/Calculator-/releases/download/v1.2.0-phase-a/oas_marudham_phase_a.apk" target="_blank" rel="noopener">Android APK</a>
       </div>
-      <button class="btn btn-primary" id="btnStart" style="font-size:1.05rem;padding:13px 26px;">▶ Launch Game (WebGL2)</button>
-      <p style="font-size:0.8rem;margin-top:12px;">First load downloads ~45 MB of 3D town assets into your browser cache.</p>
-    </div>
-  </section>
-
-  <div class="grid">
-    <div class="card">
-      <h3>🎯 Goal &amp; Replay</h3>
-      <ul>
-        <li><strong>Landmark Tour Round (3:00):</strong> Walk or drive to all <strong>5 glowing golden beacons</strong> in order: <em>Temple Gate → Petrol Bunk → Hospital → School → Police Station</em>.</li>
-        <li>Earn <strong>$500</strong> per checkpoint and a <strong>$1,000 bonus</strong> for finishing before the timer hits 00:00.</li>
-        <li><strong>Finish &amp; Play Again:</strong> When you reach 5/5 (or time runs out), a summary card shows your time, cash earned, and best time with instant <strong>PLAY AGAIN</strong> and <strong>FREE ROAM</strong> buttons.</li>
-        <li>Weapons automatically holster inside the Temple Safe Zone.</li>
-      </ul>
+      <div class="load-note">Plays full-screen in WebGL2 · Auto-requests landscape on mobile · First load ~71 MB raw (cached afterwards)</div>
     </div>
 
-    <div class="card">
-      <h3>🎮 Controls</h3>
-      <table>
-        <tr><th>Action</th><th>Desktop</th><th>Mobile / Touch</th></tr>
-        <tr><td>Move / Drive</td><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / Arrows</td><td>Left joystick / GAS · BRAKE · ◄ ►</td></tr>
-        <tr><td>Look Around</td><td>Mouse drag</td><td>Drag right side</td></tr>
-        <tr><td>Sprint / Jump</td><td><kbd>Shift</kbd> / <kbd>Space</kbd></td><td>RUN / JUMP</td></tr>
-        <tr><td>Enter / Exit Vehicle</td><td><kbd>F</kbd> or <kbd>E</kbd></td><td>ENTER / EXIT button</td></tr>
-        <tr><td>Handbrake / Camera</td><td><kbd>Space</kbd> / <kbd>C</kbd></td><td>HB / CAM 3P</td></tr>
-        <tr><td>Weapons (outside temple)</td><td><kbd>LMB</kbd> Fire · <kbd>RMB</kbd> Aim · <kbd>R</kbd> Reload · <kbd>1–3</kbd></td><td>FIRE · AIM · R · Weapon pill</td></tr>
-        <tr><td>Map / Pause</td><td>Click <strong>MAP</strong> / <strong>||</strong></td><td>Tap <strong>MAP</strong> / <strong>||</strong></td></tr>
-      </table>
+    <section class="info-panel" aria-label="Game information">
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="goal" role="tab" aria-selected="true">🎯 Goal</button>
+        <button class="tab-btn" data-tab="controls" role="tab" aria-selected="false">🎮 Controls</button>
+        <button class="tab-btn" data-tab="reqs" role="tab" aria-selected="false">📱 Device</button>
+      </div>
+
+      <div class="tab-body active" id="tab-goal">
+        <ul>
+          <li><strong>5-Checkpoint Tour (3:00):</strong> Walk or drive to the glowing golden beacons in order: <em>Temple Gate → Petrol Bunk → Hospital → School → Police Station</em>.</li>
+          <li><strong>Rewards:</strong> Earn <strong>$500</strong> per checkpoint plus a <strong>$1,000 bonus</strong> for finishing before time runs out.</li>
+          <li><strong>Replay Anytime:</strong> Finishing shows your time, best time &amp; cash earned with instant <strong>PLAY AGAIN</strong> and <strong>FREE ROAM</strong> buttons.</li>
+          <li><strong>Safe Zone:</strong> Weapons automatically holster inside the Temple complex.</li>
+        </ul>
+      </div>
+
+      <div class="tab-body" id="tab-controls">
+        <table>
+          <tr><th>Action</th><th>Desktop</th><th>Mobile / Touch</th></tr>
+          <tr><td>Move / Drive</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows</td><td>Left joystick / GAS · BRAKE · ◄►</td></tr>
+          <tr><td>Look Around</td><td>Right-click drag</td><td>Drag right side</td></tr>
+          <tr><td>Sprint / Jump</td><td><kbd>Shift</kbd> / <kbd>Space</kbd></td><td>RUN / JUMP</td></tr>
+          <tr><td>Vehicle Enter/Exit</td><td><kbd>F</kbd> or <kbd>E</kbd></td><td>ENTER / EXIT</td></tr>
+          <tr><td>Handbrake / View</td><td><kbd>Space</kbd> / <kbd>C</kbd></td><td>HB / CAM 3P</td></tr>
+          <tr><td>Shoot / Aim / Reload</td><td><kbd>LMB</kbd> · <kbd>RMB</kbd> · <kbd>R</kbd> · <kbd>1–3</kbd></td><td><strong>FIRE button only</strong> · AIM · R</td></tr>
+        </table>
+      </div>
+
+      <div class="tab-body" id="tab-reqs">
+        <ul>
+          <li><strong>Browser:</strong> Chrome, Edge, Firefox, or Safari 15+ with <strong>WebGL2</strong>.</li>
+          <li><strong>RAM:</strong> 2 GB+ free on desktop; 4 GB+ total RAM recommended on Android/iOS.</li>
+          <li><strong>Mobile tip:</strong> Rotate your phone sideways (landscape) for the best full-screen view. Tap <strong>||</strong> in-game to switch <em>Low / Medium / High / Ultra</em> quality or weather.</li>
+          <li><strong>Cost &amp; Account:</strong> 100% free — no download, login, or payment required.</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer class="foot">
+      Marudham (fictional town inspired by Kattumannarkoil) · Layout inspired by OpenStreetMap © contributors (ODbL 1.0) · Godot 4.8 (MIT) ·
+      <a href="https://github.com/mohamedarman/Calculator-" target="_blank" rel="noopener">GitHub</a>
+    </footer>
+  </main>
+
+  <!-- FULL-VIEWPORT PLAY SHELL -->
+  <div id="gameShell">
+    <iframe id="gameFrame" title="MARUDHAM 3D Open-World Game" allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe>
+
+    <div class="float-bar">
+      <button class="mini-btn" id="btnGuide">☰ Guide</button>
+      <button class="mini-btn" id="btnFs">⛶ Fullscreen</button>
+      <button class="mini-btn" id="btnHome">⌂ Menu</button>
     </div>
 
-    <div class="card">
-      <h3>💻 Device Requirements</h3>
-      <ul>
-        <li><strong>Browser:</strong> Chrome, Edge, Firefox, or Safari 15+ with <strong>WebGL2</strong> enabled.</li>
-        <li><strong>Memory:</strong> 2 GB+ free RAM on desktop (4 GB+ total RAM recommended on Android/iOS).</li>
-        <li><strong>Graphics:</strong> Any modern desktop/laptop GPU or mid-range phone GPU (Adreno 618+ / Mali-G57+ / Apple A12+).</li>
-        <li><strong>Network:</strong> Used once to load the page and game assets; no account, login, or payment needed.</li>
-        <li><strong>Tip:</strong> Open <strong>|| (Pause)</strong> to switch between <em>Low / Medium / High / Ultra</em> quality and <em>Daytime / Sunset / Night / Rainy</em> weather presets.</li>
-      </ul>
+    <div id="rotateBanner" role="status">
+      <span>📱 Rotate sideways (landscape) for best view</span>
+      <span class="r-actions">
+        <button class="btn-xs" id="btnRotateFs">Rotate</button>
+        <button class="btn-xs ghost" id="btnDismissRot" aria-label="Dismiss">×</button>
+      </span>
     </div>
   </div>
 
-  <footer>
-    Marudham (fictional town inspired by Kattumannarkoil) · Layout inspired by OpenStreetMap © contributors (ODbL 1.0) · Built with Godot 4.8 (MIT) ·
-    <a href="https://github.com/mohamedarman/Calculator-" target="_blank" rel="noopener">Source Repository</a> ·
-    <a href="https://github.com/mohamedarman/Calculator-/releases/tag/v1.2.0-phase-a" target="_blank" rel="noopener">Android Release</a>
-  </footer>
-</div>
+  <!-- IN-GAME QUICK GUIDE MODAL -->
+  <div id="guideModal" role="dialog" aria-modal="true" aria-label="Controls and Goal">
+    <div class="guide-card">
+      <div class="guide-head">
+        <h2>MARUDHAM — Quick Guide</h2>
+        <button class="guide-close" id="btnCloseGuide">Resume</button>
+      </div>
+      <p><strong>Goal:</strong> Reach all 5 glowing golden beacons (<em>Temple Gate → Petrol Bunk → Hospital → School → Police Station</em>) within 3:00. Finish to hit <strong>PLAY AGAIN</strong> or switch to <strong>FREE ROAM</strong>.</p>
+      <ul>
+        <li><strong>Shooting:</strong> On mobile, only the red <strong>FIRE</strong> button shoots — moving, looking, jumping, or tapping menus will never fire the gun.</li>
+        <li><strong>Move / Drive:</strong> Left joystick (on foot) or GAS / BRAKE / ◄ ► (in vehicles).</li>
+        <li><strong>Look:</strong> Drag on the right side of the screen (right-click drag on desktop).</li>
+        <li><strong>Enter / Exit Vehicle:</strong> Tap big ENTER / EXIT button (or press <kbd>F</kbd>).</li>
+        <li><strong>Graphics / Weather:</strong> Tap <strong>||</strong> top-right inside the game.</li>
+      </ul>
+      <div class="guide-actions">
+        <button class="btn btn-play" id="btnGuideResume" style="min-width:0;padding:10px 20px;font-size:0.9rem;">Back to Game</button>
+        <button class="btn" id="btnGuideFs" style="padding:10px 14px;font-size:0.86rem;">Toggle Fullscreen</button>
+        <a class="btn" href="https://github.com/mohamedarman/Calculator-/releases/download/v1.2.0-phase-a/oas_marudham_phase_a.apk" target="_blank" rel="noopener" style="padding:10px 14px;font-size:0.86rem;">Android APK</a>
+      </div>
+    </div>
+  </div>
 
 <script>
 (function() {
   const frame = document.getElementById('gameFrame');
-  const overlay = document.getElementById('overlay');
-  const btnStart = document.getElementById('btnStart');
-  const btnPlayTop = document.getElementById('btnPlayTop');
-  const btnFullscreen = document.getElementById('btnFullscreen');
-  const stageCard = document.getElementById('stageCard');
-  let started = false;
+  const shell = document.getElementById('gameShell');
+  const btnPlay = document.getElementById('btnPlay');
+  const btnHome = document.getElementById('btnHome');
+  const btnFs = document.getElementById('btnFs');
+  const btnRotateFs = document.getElementById('btnRotateFs');
+  const btnDismissRot = document.getElementById('btnDismissRot');
+  const rotateBanner = document.getElementById('rotateBanner');
+  const btnGuide = document.getElementById('btnGuide');
+  const btnCloseGuide = document.getElementById('btnCloseGuide');
+  const btnGuideResume = document.getElementById('btnGuideResume');
+  const btnGuideFs = document.getElementById('btnGuideFs');
+  const guideModal = document.getElementById('guideModal');
 
-  function launchGame() {
-    if (!started) {
-      started = true;
-      frame.src = './game/index.html';
-      overlay.classList.add('hidden');
-    }
-    stageCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(() => { try { frame.focus(); } catch (_) {} }, 400);
+  let loaded = false;
+
+  // Landing tab switcher
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-selected', 'false');
+      });
+      document.querySelectorAll('.tab-body').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+      const target = document.getElementById('tab-' + btn.dataset.tab);
+      if (target) target.classList.add('active');
+    });
+  });
+
+  async function tryFullscreenAndLandscape() {
+    try {
+      if (!document.fullscreenElement && shell.requestFullscreen) {
+        await shell.requestFullscreen({ navigationUI: 'hide' });
+      }
+    } catch (_) {}
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape');
+      }
+    } catch (_) {}
   }
 
-  btnStart.addEventListener('click', launchGame);
-  btnPlayTop.addEventListener('click', launchGame);
-  btnFullscreen.addEventListener('click', () => {
-    if (!started) launchGame();
-    const el = stageCard;
+  function startPlaying() {
+    document.body.classList.add('playing');
+    if (!loaded) {
+      loaded = true;
+      frame.src = './game/index.html';
+    }
+    const isNarrow = window.innerWidth <= 900;
+    if (isNarrow) {
+      tryFullscreenAndLandscape();
+    }
+    setTimeout(() => { try { frame.focus(); } catch (_) {} }, 350);
+  }
+
+  function toggleFs() {
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
-    } else if (el.requestFullscreen) {
-      el.requestFullscreen().catch(() => {});
+    } else {
+      tryFullscreenAndLandscape();
     }
+  }
+
+  btnPlay.addEventListener('click', startPlaying);
+  btnFs.addEventListener('click', toggleFs);
+  btnGuideFs.addEventListener('click', toggleFs);
+  btnRotateFs.addEventListener('click', tryFullscreenAndLandscape);
+  btnDismissRot.addEventListener('click', () => rotateBanner.classList.add('dismissed'));
+
+  btnHome.addEventListener('click', () => {
+    guideModal.classList.remove('open');
+    document.body.classList.remove('playing');
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+  });
+
+  btnGuide.addEventListener('click', () => guideModal.classList.add('open'));
+  btnCloseGuide.addEventListener('click', () => {
+    guideModal.classList.remove('open');
+    try { frame.focus(); } catch (_) {}
+  });
+  btnGuideResume.addEventListener('click', () => {
+    guideModal.classList.remove('open');
+    try { frame.focus(); } catch (_) {}
+  });
+  guideModal.addEventListener('click', (e) => {
+    if (e.target === guideModal) guideModal.classList.remove('open');
   });
 })();
 </script>

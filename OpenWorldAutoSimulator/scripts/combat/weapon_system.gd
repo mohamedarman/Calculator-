@@ -29,6 +29,8 @@ var _paused: bool = false
 var _aiming: bool = false
 var _touch_fire_held: bool = false
 var _touch_aim_toggle: bool = false
+var _mouse_fire_held: bool = false
+var _mouse_aim_held: bool = false
 var _fire_cd: float = 0.0
 var _reload_timer: float = 0.0
 var _swing_timer: float = 0.0
@@ -105,6 +107,8 @@ func set_controls_enabled(enabled: bool) -> void:
 		_aiming = false
 		_touch_aim_toggle = false
 		_touch_fire_held = false
+		_mouse_fire_held = false
+		_mouse_aim_held = false
 	_refresh_weapon_visual()
 	_emit_state()
 
@@ -113,6 +117,9 @@ func set_paused(paused: bool) -> void:
 	_paused = paused
 	if paused:
 		_touch_fire_held = false
+		_mouse_fire_held = false
+		_mouse_aim_held = false
+		_aiming = false
 
 
 func is_aiming() -> bool:
@@ -486,6 +493,34 @@ func _build_repeater_mesh() -> Node3D:
 	return r
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	# Block all touch-to-mouse emulation so touching joystick/look/HUD never fires the gun.
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if not (event is InputEventMouseButton):
+		return
+	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if not mb.pressed:
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			_mouse_fire_held = false
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			_mouse_aim_held = false
+		return
+	if not _controls_enabled or _paused or _in_temple_zone:
+		return
+	var hud: Node = get_tree().current_scene.get_node_or_null("TouchControls") if get_tree().current_scene != null else null
+	if hud != null and hud.has_method("is_hud_blocking_point") and bool(hud.call("is_hud_blocking_point", mb.position)):
+		return
+	if mb.button_index == MOUSE_BUTTON_RIGHT:
+		_mouse_aim_held = true
+	elif mb.button_index == MOUSE_BUTTON_LEFT:
+		# On touchscreens (Android / mobile browsers), ONLY the dedicated FIRE button shoots.
+		if DisplayServer.is_touchscreen_available():
+			return
+		_mouse_fire_held = true
+		try_fire(true)
+
+
 func _process(delta: float) -> void:
 	if _player == null:
 		return
@@ -497,6 +532,9 @@ func _process(delta: float) -> void:
 		if _in_temple_zone:
 			_aiming = false
 			_touch_aim_toggle = false
+			_touch_fire_held = false
+			_mouse_fire_held = false
+			_mouse_aim_held = false
 			notice.emit("Temple Zone · Weapons Holstered")
 		_emit_state()
 
@@ -516,20 +554,18 @@ func _process(delta: float) -> void:
 			_emit_state()
 
 	if _controls_enabled and not _paused and not _in_temple_zone:
-		var kb_aim: bool = Input.is_action_pressed("aim")
-		_aiming = kb_aim or _touch_aim_toggle
+		_aiming = _mouse_aim_held or _touch_aim_toggle
 		if Input.is_action_just_pressed("weapon_1"): select_slot(1)
 		elif Input.is_action_just_pressed("weapon_2"): select_slot(2)
 		elif Input.is_action_just_pressed("weapon_3"): select_slot(3)
 		elif Input.is_action_just_pressed("weapon_next"): cycle_weapon(1)
 		elif Input.is_action_just_pressed("weapon_prev"): cycle_weapon(-1)
 		elif Input.is_action_just_pressed("reload"): request_reload()
-		if Input.is_action_just_pressed("fire"):
-			try_fire(true)
-		elif Input.is_action_pressed("fire") or _touch_fire_held:
+		if _mouse_fire_held or _touch_fire_held:
 			try_fire(false)
 	else:
 		_aiming = false
+		_mouse_fire_held = false
 
 	# Smooth camera aim FOV zoom + slight right-shoulder offset
 	if _camera != null and _spring_arm != null and _controls_enabled:
