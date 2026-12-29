@@ -76,8 +76,9 @@ jobs:
           mkdir -p dist/game
           godot4 --headless --path "$PROJECT_DIR" --export-release "Web" "$PWD/dist/game/index.html"
           cp web_shell/index.html dist/index.html
+          if [ -d web_shell/assets ]; then cp -r web_shell/assets dist/assets; fi
           touch dist/.nojekyll
-          ls -lh dist/ dist/game/
+          ls -lh dist/ dist/game/ dist/assets/
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

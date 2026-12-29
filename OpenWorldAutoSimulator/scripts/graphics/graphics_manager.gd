@@ -14,6 +14,7 @@ const ATMOS_NAMES: Array[String] = ["Daytime", "Sunset", "Night", "Rainy"]
 
 var current_quality: int = Quality.HIGH
 var current_atmosphere: int = Atmosphere.DAYTIME
+var motion_blur_enabled: bool = false
 
 var _world: Node3D = null
 var _world_env: WorldEnvironment = null
@@ -76,8 +77,15 @@ func setup(world_node: Node3D, parent_3d: Node3D, vehicles_cb: Callable = Callab
 	_fx.name = "PostProcessFX"
 	add_child(_fx)
 	_fx.setup(parent_3d)
+	_fx.set_blur_enabled(motion_blur_enabled)
 
 	apply_all()
+
+
+func set_motion_blur_enabled(enabled: bool) -> void:
+	motion_blur_enabled = enabled
+	if _fx != null:
+		_fx.set_blur_enabled(enabled)
 
 
 func set_quality(q: int) -> void:

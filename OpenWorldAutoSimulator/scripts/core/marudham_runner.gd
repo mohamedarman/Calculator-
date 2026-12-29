@@ -31,10 +31,22 @@ var _gfx: GraphicsManager = null
 var _weapons: WeaponSystem = null
 var _combat_props: CombatProps = null
 var _round: RoundManager = null
+var _settings: GameSettings = null
+var _menu_ui: MainMenuUI = null
+var _menu_layer: CanvasLayer = null
+var _menu_cam: Camera3D = null
+var _menu_angle: float = 0.35
+var _menu_active: bool = true
+var _game_started: bool = false
+var _radar_accum: float = 0.0
 
 
 func _ready() -> void:
 	Engine.max_fps = 30
+	_settings = GameSettings.new()
+	_settings.load_settings()
+	_settings.apply_audio()
+
 	_cam_rig = player.call("get_camera_rig") as Node3D
 	_vehicles = [drivable_car, drivable_bike, drivable_bus, drivable_auto]
 	for extra_v: CharacterBody3D in [drivable_truck, drivable_van, drivable_car_nw, drivable_bike_east]:
@@ -62,7 +74,19 @@ func _ready() -> void:
 	_gfx = GraphicsManager.new()
 	_gfx.name = "GraphicsManager"
 	add_child(_gfx)
+	_gfx.motion_blur_enabled = _settings.motion_blur
+	_gfx.current_quality = _settings.graphics_quality
+	_gfx.current_atmosphere = _settings.atmosphere
 	_gfx.setup(world, self, func() -> Array: return _vehicles)
+
+	# Live 3D orbiting camera used as the real-time Main Menu background
+	_menu_cam = Camera3D.new()
+	_menu_cam.name = "MenuCamera"
+	_menu_cam.fov = 50.0
+	_menu_cam.near = 0.5
+	_menu_cam.far = 1100.0
+	add_child(_menu_cam)
+	_update_menu_camera(0.0)
 
 	var sun: DirectionalLight3D = world.get_node_or_null("SunLight") as DirectionalLight3D
 	hud.call("bind_targets", player, sun)
@@ -72,14 +96,148 @@ func _ready() -> void:
 		hud.call("bind_weapon_system", _weapons)
 	if hud.has_method("bind_round_manager"):
 		hud.call("bind_round_manager", _round, Callable(self, "restart_round"))
+	if hud.has_method("apply_settings"):
+		hud.call("apply_settings", _settings)
 	hud.connect("map_mode_changed", _on_map_mode_changed)
 	hud.connect("landmark_selected", _teleport_player)
 	hud.connect("enter_vehicle_requested", _on_enter_requested)
 	hud.connect("exit_vehicle_requested", _on_exit_vehicle)
+	if hud.has_signal("garage_requested"):
+		hud.connect("garage_requested", func() -> void:
+			_menu_ui.show_garage(true)
+		)
+	if hud.has_signal("settings_requested"):
+		hud.connect("settings_requested", func() -> void:
+			_menu_ui.show_settings(true)
+		)
+	if hud.has_signal("main_menu_requested"):
+		hud.connect("main_menu_requested", func() -> void:
+			_open_main_menu()
+		)
+
+	_menu_layer = CanvasLayer.new()
+	_menu_layer.name = "MainMenuLayer"
+	_menu_layer.layer = 20
+	add_child(_menu_layer)
+	_menu_ui = MainMenuUI.new()
+	_menu_ui.name = "MainMenuUI"
+	_menu_layer.add_child(_menu_ui)
+	_menu_ui.setup(_settings, func() -> Array: return _vehicles)
+	_menu_ui.continue_pressed.connect(_on_menu_continue)
+	_menu_ui.free_roam_pressed.connect(_on_menu_free_roam)
+	_menu_ui.map_pressed.connect(_on_menu_map)
+	_menu_ui.drive_vehicle_requested.connect(func(v: Node3D) -> void:
+		_game_started = true
+		_close_main_menu(false)
+		_enter_vehicle_safe(v as CharacterBody3D)
+	)
+	_menu_ui.settings_changed.connect(_on_settings_changed)
+	_menu_ui.back_to_pause_requested.connect(func() -> void:
+		if hud.has_method("_set_paused_state"):
+			hud.call("_set_paused_state", true)
+	)
 
 	traffic_manager.call("bind_focus_target", Callable(self, "_get_focus_position"))
 	overview_cam.look_at(Vector3(0.0, 0.0, -35.0), Vector3.UP)
-	_on_map_mode_changed(false)
+	_open_main_menu(false)
+
+
+func _update_menu_camera(delta: float) -> void:
+	if _menu_cam == null:
+		return
+	_menu_angle += delta * 0.085
+	var center: Vector3 = Vector3(-16.0, 6.5, -18.0)
+	var radius: float = 74.0
+	var cam_pos: Vector3 = Vector3(
+		center.x + cos(_menu_angle) * radius,
+		24.0 + sin(_menu_angle * 0.7) * 3.5,
+		center.z + sin(_menu_angle) * radius
+	)
+	_menu_cam.global_position = cam_pos
+	_menu_cam.look_at(center, Vector3.UP)
+
+
+func _open_main_menu(animated: bool = true) -> void:
+	_menu_active = true
+	if _round != null:
+		_round.set_paused(true)
+	if _weapons != null:
+		_weapons.set_paused(true)
+	player.call("set_controls_enabled", false)
+	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.has_method("set_paused"):
+		_active_vehicle.call("set_paused", true)
+	if hud.has_method("set_menu_mode"):
+		hud.call("set_menu_mode", true)
+	if _cam_rig != null:
+		_cam_rig.call("set_camera_active", false)
+	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.has_method("_apply_camera_active"):
+		_active_vehicle.call("_apply_camera_active", false)
+	if overview_cam != null:
+		overview_cam.current = false
+	if _menu_cam != null:
+		_menu_cam.current = true
+	if _menu_ui != null:
+		_menu_ui.show_main_menu(_game_started)
+		if not animated:
+			_menu_ui.modulate.a = 1.0
+
+
+func _close_main_menu(animated: bool = true) -> void:
+	_menu_active = false
+	if _menu_ui != null:
+		_menu_ui.hide_all(animated)
+	if _menu_cam != null:
+		_menu_cam.current = false
+	if _round != null:
+		_round.set_paused(false)
+	if _weapons != null:
+		_weapons.set_paused(false)
+	if hud.has_method("set_menu_mode"):
+		hud.call("set_menu_mode", false)
+	if _active_vehicle != null and is_instance_valid(_active_vehicle):
+		if _active_vehicle.has_method("set_paused"):
+			_active_vehicle.call("set_paused", false)
+		if _active_vehicle.has_method("_apply_camera_active"):
+			_active_vehicle.call("_apply_camera_active", true)
+	else:
+		player.call("set_controls_enabled", true)
+		if _cam_rig != null:
+			_cam_rig.call("set_camera_active", true)
+
+
+func _on_menu_continue() -> void:
+	_game_started = true
+	_close_main_menu(true)
+
+
+func _on_menu_free_roam() -> void:
+	_game_started = true
+	if _round != null:
+		_round.enter_free_roam()
+	_close_main_menu(true)
+
+
+func _on_menu_map() -> void:
+	_game_started = true
+	_close_main_menu(true)
+	if hud.has_method("set_map_open"):
+		hud.call("set_map_open", true)
+
+
+func _on_settings_changed(s: GameSettings) -> void:
+	if _gfx != null:
+		var need_apply: bool = (_gfx.current_quality != s.graphics_quality) or (_gfx.current_atmosphere != s.atmosphere)
+		_gfx.set_motion_blur_enabled(s.motion_blur)
+		if _gfx.current_quality != s.graphics_quality:
+			_gfx.current_quality = s.graphics_quality
+		if _gfx.current_atmosphere != s.atmosphere:
+			_gfx.current_atmosphere = s.atmosphere
+		if need_apply:
+			_gfx.apply_all()
+	if hud.has_method("apply_settings"):
+		hud.call("apply_settings", s)
+	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.has_method("set_camera_mode"):
+		_active_vehicle.call("set_camera_mode", s.preferred_cam_1p)
 
 
 func get_graphics_manager() -> GraphicsManager:
@@ -94,7 +252,18 @@ func get_round_manager() -> RoundManager:
 	return _round
 
 
+func get_main_menu_ui() -> MainMenuUI:
+	return _menu_ui
+
+
+func get_settings() -> GameSettings:
+	return _settings
+
+
 func restart_round() -> void:
+	_game_started = true
+	if _menu_active:
+		_close_main_menu(false)
 	if _active_vehicle != null and is_instance_valid(_active_vehicle):
 		_on_exit_vehicle()
 	_teleport_player(world.call("get_spawn_position") as Vector3, float(world.call("get_spawn_yaw_deg")))
@@ -112,7 +281,22 @@ func _get_focus_position() -> Vector3:
 	return player.global_position
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _menu_active:
+		_update_menu_camera(delta)
+		return
+
+	_radar_accum += delta
+	if _radar_accum >= 0.14 and hud.has_method("update_radar_overlay"):
+		_radar_accum = 0.0
+		var has_tgt: bool = _round != null and _round.mode == RoundManager.Mode.ACTIVE
+		var tgt_pos: Vector3 = _round.get_active_target_pos() if has_tgt else Vector3.ZERO
+		var tr_pts: Array[Vector3] = []
+		if traffic_manager != null and traffic_manager.has_method("get_agent_states"):
+			for ag: Dictionary in (traffic_manager.call("get_agent_states") as Array):
+				tr_pts.append(ag["pos"] as Vector3)
+		hud.call("update_radar_overlay", has_tgt, tgt_pos, tr_pts)
+
 	if _active_vehicle != null or bool(hud.call("is_map_open")):
 		_nearby_traffic_node = null
 		_nearby_traffic_info = {}
@@ -210,6 +394,8 @@ func _trim_hijacked_pool() -> void:
 func _enter_vehicle_safe(veh: CharacterBody3D) -> void:
 	if veh == null or not is_instance_valid(veh):
 		return
+	if _menu_active:
+		_close_main_menu(false)
 	_active_vehicle = veh
 	player.visible = false
 	player.call("set_controls_enabled", false)
@@ -220,7 +406,11 @@ func _enter_vehicle_safe(veh: CharacterBody3D) -> void:
 		col.set_deferred("disabled", true)
 	if _cam_rig != null:
 		_cam_rig.call("set_camera_active", false)
+	if veh.has_method("set_paused"):
+		veh.call("set_paused", false)
 	veh.call("enter_vehicle")
+	if _settings != null and _settings.preferred_cam_1p and veh.has_method("set_camera_mode"):
+		veh.call("set_camera_mode", true)
 	hud.call("set_active_vehicle", veh)
 
 

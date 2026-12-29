@@ -9,6 +9,7 @@ var _blur_mat: ShaderMaterial = null
 var _rain_particles: GPUParticles3D = null
 
 var _blur_scale: float = 0.85
+var _blur_enabled: bool = false
 var _rain_intensity: float = 0.0
 var _rain_amount_base: int = 520
 
@@ -17,6 +18,20 @@ var _prev_cam_pos: Vector3 = Vector3.ZERO
 var _prev_cam_fwd: Vector3 = Vector3.FORWARD
 var _smooth_blur_dir: Vector2 = Vector2.ZERO
 var _smooth_radial: float = 0.0
+
+
+func set_blur_enabled(enabled: bool) -> void:
+	_blur_enabled = enabled
+	if not enabled:
+		_smooth_blur_dir = Vector2.ZERO
+		_smooth_radial = 0.0
+		if _blur_mat != null:
+			_blur_mat.set_shader_parameter("blur_dir", Vector2.ZERO)
+			_blur_mat.set_shader_parameter("radial_strength", 0.0)
+
+
+func is_blur_enabled() -> bool:
+	return _blur_enabled
 
 
 func setup(parent_3d: Node3D) -> void:
@@ -93,6 +108,9 @@ func _process(delta: float) -> void:
 
 	if _rain_particles != null and _rain_particles.emitting:
 		_rain_particles.global_position = cam.global_position + Vector3(0.0, 14.0, 0.0)
+
+	if not _blur_enabled or _blur_scale <= 0.01:
+		return
 
 	var pos: Vector3 = cam.global_position
 	var fwd: Vector3 = -cam.global_transform.basis.z

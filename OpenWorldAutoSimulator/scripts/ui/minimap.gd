@@ -1,22 +1,37 @@
 extends Control
-## Lightweight 2D circular whole-town minimap drawn with _draw() (zero extra SubViewport GPU cost).
-## Reads directly from MarudhamMapData so roads, ponds, temple, bus stand, and town outline stay in sync.
+## Modern circular radar minimap drawn with _draw() (zero extra SubViewport GPU cost).
+## Shows town roads, ponds, Temple & Bus Stand landmarks, active checkpoint beacon,
+## live nearby traffic blips, player heading cone/chevron, and obsidian-gold bezel.
+
+signal map_tapped()
 
 var _player_pos: Vector3 = Vector3.ZERO
 var _player_yaw_rad: float = 0.0
 var _roads: Array[Dictionary] = []
 var _ponds: Array[Dictionary] = []
 var _boundary: PackedVector2Array = PackedVector2Array()
+var _target_pos: Vector3 = Vector3.ZERO
+var _has_target: bool = false
+var _traffic_positions: Array[Vector3] = []
 
 const MAP_CENTER: Vector2 = Vector2(0.0, -18.0)
-const MAP_SCALE: float = 0.145 # fits ~720x740 m town cleanly inside r=55 px
+const MAP_SCALE: float = 0.145
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_roads = MarudhamMapData.get_roads()
 	_ponds = MarudhamMapData.get_ponds()
 	_boundary = MarudhamMapData.get_boundary_polygon()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			map_tapped.emit()
+			accept_event()
 
 
 func update_player(world_pos: Vector3, yaw_rad: float) -> void:
@@ -25,73 +40,104 @@ func update_player(world_pos: Vector3, yaw_rad: float) -> void:
 	queue_redraw()
 
 
+func update_overlay(has_target: bool, target_pos: Vector3, traffic_pos: Array[Vector3]) -> void:
+	_has_target = has_target
+	_target_pos = target_pos
+	_traffic_positions = traffic_pos
+
+
 func _to_map(wx: float, wz: float, center: Vector2, radius: float) -> Vector2:
 	var p: Vector2 = Vector2(wx, wz) - MAP_CENTER
 	var scaled: Vector2 = p * MAP_SCALE
-	return center + scaled.limit_length(radius - 4.0)
+	return center + scaled.limit_length(radius - 5.0)
 
 
 func _draw() -> void:
 	var r: float = minf(size.x, size.y) * 0.5 - 3.0
 	var c: Vector2 = size * 0.5
 
-	# Outer rim & dark green delta background
-	draw_circle(c, r + 2.5, Color(0.86, 0.90, 0.88, 0.82))
-	draw_circle(c, r, Color(0.11, 0.18, 0.14, 0.86))
+	# Obsidian outer bezel + deep slate radar field
+	draw_circle(c, r + 2.5, Color(0.039, 0.055, 0.078, 0.90))
+	draw_circle(c, r, Color(0.067, 0.098, 0.133, 0.92))
 
-	# Town boundary polygon (dashed-style red/white outline)
+	# Subtle radar range rings
+	draw_arc(c, r * 0.36, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.06), 1.0, true)
+	draw_arc(c, r * 0.68, 0.0, TAU, 44, Color(1.0, 1.0, 1.0, 0.06), 1.0, true)
+
+	# Town boundary polygon
 	var bpts: PackedVector2Array = PackedVector2Array()
 	for v: Vector2 in _boundary:
 		bpts.append(_to_map(v.x, v.y, c, r))
 	if bpts.size() >= 3:
-		draw_colored_polygon(bpts, Color(0.20, 0.24, 0.22, 0.82))
+		draw_colored_polygon(bpts, Color(0.11, 0.15, 0.18, 0.90))
 		for i: int in range(bpts.size()):
-			var a: Vector2 = bpts[i]
-			var b: Vector2 = bpts[(i + 1) % bpts.size()]
-			draw_line(a, b, Color(0.92, 0.34, 0.30, 0.92) if i % 2 == 0 else Color(0.96, 0.94, 0.92, 0.85), 1.6)
+			draw_line(bpts[i], bpts[(i + 1) % bpts.size()], Color(0.957, 0.725, 0.259, 0.42), 1.2, true)
 
-	# All roads from single source of truth
+	# Roads hierarchy
 	for rd: Dictionary in _roads:
 		var pts: PackedVector2Array = rd["pts"] as PackedVector2Array
-		var col: Color = Color(0.76, 0.78, 0.76, 0.94) if bool(rd["is_main"]) else Color(0.54, 0.58, 0.58, 0.82)
-		var lw: float = 2.1 if bool(rd["is_main"]) else 1.15
+		var is_main: bool = bool(rd["is_main"])
+		var col: Color = Color(0.58, 0.66, 0.74, 0.96) if is_main else Color(0.28, 0.35, 0.43, 0.85)
+		var lw: float = 2.4 if is_main else 1.25
 		for i: int in range(pts.size() - 1):
-			var p0: Vector2 = _to_map(pts[i].x, pts[i].y, c, r)
-			var p1: Vector2 = _to_map(pts[i + 1].x, pts[i + 1].y, c, r)
-			draw_line(p0, p1, col, lw)
+			draw_line(_to_map(pts[i].x, pts[i].y, c, r), _to_map(pts[i + 1].x, pts[i + 1].y, c, r), col, lw, true)
 
-	# Ponds (blue rectangles)
+	# Ponds (rich teal-blue water)
 	for pd: Dictionary in _ponds:
 		var rect: Rect2 = pd["rect"] as Rect2
 		var tl: Vector2 = _to_map(rect.position.x, rect.position.y, c, r)
 		var br: Vector2 = _to_map(rect.end.x, rect.end.y, c, r)
-		draw_rect(Rect2(tl, (br - tl).max(Vector2(3.0, 3.0))), Color(0.18, 0.56, 0.78, 0.95))
+		draw_rect(Rect2(tl, (br - tl).max(Vector2(3.5, 3.5))), Color(0.14, 0.50, 0.72, 0.94))
 
-	# Grand Temple landmark (gold) & Bus Stand (cyan)
+	# Landmarks: Grand Temple (gold) & Bus Stand (teal)
 	var tr: Rect2 = MarudhamMapData.TEMPLE_RECT
 	var t_tl: Vector2 = _to_map(tr.position.x, tr.position.y, c, r)
 	var t_br: Vector2 = _to_map(tr.end.x, tr.end.y, c, r)
-	draw_rect(Rect2(t_tl, (t_br - t_tl).max(Vector2(4.0, 4.0))), Color(0.92, 0.74, 0.22, 0.95))
+	draw_rect(Rect2(t_tl, (t_br - t_tl).max(Vector2(4.5, 4.5))), Color(0.957, 0.725, 0.259, 0.95))
 
 	var br_bs: Rect2 = MarudhamMapData.BUS_STAND_RECT
 	var b_tl: Vector2 = _to_map(br_bs.position.x, br_bs.position.y, c, r)
 	var b_br: Vector2 = _to_map(br_bs.end.x, br_bs.end.y, c, r)
-	draw_rect(Rect2(b_tl, (b_br - b_tl).max(Vector2(4.0, 4.0))), Color(0.24, 0.76, 0.88, 0.95))
+	draw_rect(Rect2(b_tl, (b_br - b_tl).max(Vector2(4.5, 4.5))), Color(0.184, 0.831, 0.784, 0.95))
 
-	# Player directional triangle arrow (facing matches camera/player yaw where -Z is North/up)
+	# Live nearby traffic blips
+	for tp: Vector3 in _traffic_positions:
+		var mp: Vector2 = _to_map(tp.x, tp.z, c, r)
+		draw_circle(mp, 2.0, Color(0.86, 0.90, 0.95, 0.65))
+
+	# Active tour checkpoint beacon marker (pulsing gold ring)
+	if _has_target:
+		var gp: Vector2 = _to_map(_target_pos.x, _target_pos.z, c, r)
+		var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+		draw_arc(gp, 4.5 + pulse * 3.0, 0.0, TAU, 20, Color(0.957, 0.725, 0.259, 0.85 - pulse * 0.4), 1.8, true)
+		draw_circle(gp, 3.2, Color(1.0, 0.85, 0.28, 1.0))
+
+	# Player view cone + crisp chevron arrow
 	var pp: Vector2 = _to_map(_player_pos.x, _player_pos.z, c, r)
 	var fwd: Vector2 = Vector2(-sin(_player_yaw_rad), -cos(_player_yaw_rad))
 	var right: Vector2 = Vector2(-fwd.y, fwd.x)
-	var arrow: PackedVector2Array = PackedVector2Array([
-		pp + fwd * 6.0,
-		pp - fwd * 4.0 + right * 4.0,
-		pp - fwd * 2.2,
-		pp - fwd * 4.0 - right * 4.0,
+	var cone: PackedVector2Array = PackedVector2Array([
+		pp,
+		pp + fwd * 14.0 + right * 7.0,
+		pp + fwd * 14.0 - right * 7.0,
 	])
-	draw_colored_polygon(arrow, Color(1.0, 0.92, 0.34, 1.0))
-	draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[3], arrow[0]]), Color(0.1, 0.1, 0.1, 0.9), 1.0)
+	draw_colored_polygon(cone, Color(0.957, 0.725, 0.259, 0.20))
 
-	# North indicator badge
+	var arrow: PackedVector2Array = PackedVector2Array([
+		pp + fwd * 6.5,
+		pp - fwd * 4.2 + right * 4.2,
+		pp - fwd * 2.0,
+		pp - fwd * 4.2 - right * 4.2,
+	])
+	draw_colored_polygon(arrow, Color(1.0, 0.94, 0.48, 1.0))
+	draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[3], arrow[0]]), Color(0.05, 0.07, 0.09, 0.95), 1.1, true)
+
+	# Outer crisp bezel + North badge
+	draw_arc(c, r, 0.0, TAU, 56, Color(0.957, 0.725, 0.259, 0.62), 2.0, true)
+	draw_arc(c, r + 2.5, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.16), 1.2, true)
+	var nc: Vector2 = Vector2(c.x, c.y - r + 1.0)
+	draw_circle(nc, 7.5, Color(0.04, 0.06, 0.09, 0.95))
+	draw_arc(nc, 7.5, 0.0, TAU, 16, Color(0.957, 0.725, 0.259, 0.85), 1.2, true)
 	var font: Font = ThemeDB.fallback_font
 	if font != null:
-		draw_string(font, Vector2(c.x - 4.0, c.y - r + 12.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.96, 0.80, 0.95))
+		draw_string(font, Vector2(nc.x - 4.0, nc.y + 4.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.957, 0.725, 0.259, 1.0))

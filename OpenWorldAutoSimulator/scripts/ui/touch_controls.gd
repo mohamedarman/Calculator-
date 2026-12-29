@@ -7,12 +7,17 @@ signal map_mode_changed(is_map_open: bool)
 signal landmark_selected(pos: Vector3, yaw_deg: float)
 signal enter_vehicle_requested(vehicle: Node3D)
 signal exit_vehicle_requested()
+signal garage_requested()
+signal settings_requested()
+signal main_menu_requested()
 
 @export var joystick_radius: float = 68.0
 @export var joystick_deadzone: float = 0.14
 @export var look_sensitivity: float = 0.0055
 
 @onready var root_control: Control = $Root
+@onready var top_left_bar: PanelContainer = $Root/TopLeftBar
+@onready var top_right_panel: PanelContainer = $Root/TopRightPanel
 @onready var joystick_base: Panel = $Root/JoystickBase
 @onready var joystick_knob: Panel = $Root/JoystickBase/JoystickKnob
 @onready var btn_run_visual: Panel = $Root/BtnRunVisual
@@ -66,6 +71,9 @@ var _joystick_center: Vector2 = Vector2.ZERO
 var _move_vec: Vector2 = Vector2.ZERO
 var _run_toggled: bool = false
 var _map_open: bool = false
+var _menu_open: bool = false
+var _hud_full: bool = true
+var _show_fps: bool = false
 var _fps_accum: float = 0.0
 var _cap_30: bool = true
 
@@ -76,23 +84,25 @@ var _style_jump_on: StyleBoxFlat
 
 
 func _ready() -> void:
-	_style_run_off = _make_circle_style(Color(0.10, 0.14, 0.18, 0.62), Color(0.82, 0.88, 0.92, 0.72), 44)
-	_style_run_on = _make_circle_style(Color(0.88, 0.50, 0.12, 0.88), Color(1.0, 0.90, 0.64, 0.95), 44)
-	_style_jump_off = _make_circle_style(Color(0.12, 0.34, 0.42, 0.66), Color(0.76, 0.92, 0.96, 0.80), 50)
-	_style_jump_on = _make_circle_style(Color(0.22, 0.66, 0.74, 0.92), Color(1.0, 1.0, 1.0, 0.98), 50)
+	_style_run_off = UITheme.make_circle(Color(0.04, 0.06, 0.09, 0.50), Color(1, 1, 1, 0.34), 44, 2)
+	_style_run_on = UITheme.make_circle(Color(0.957, 0.725, 0.259, 0.85), Color(1, 0.94, 0.78, 0.96), 44, 2)
+	_style_jump_off = UITheme.make_circle(Color(0.05, 0.11, 0.15, 0.54), Color(0.184, 0.831, 0.784, 0.62), 50, 2)
+	_style_jump_on = UITheme.make_circle(Color(0.184, 0.831, 0.784, 0.88), Color(1, 1, 1, 0.96), 50, 2)
 	btn_run_visual.add_theme_stylebox_override("panel", _style_run_off)
 	btn_jump_visual.add_theme_stylebox_override("panel", _style_jump_off)
 
-	var method: String = str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "mobile"))
-	var renderer_short: String = "Mobile" if method == "mobile" else method.capitalize()
-	var gpu: String = RenderingServer.get_video_adapter_name()
-	if gpu.length() > 24:
-		gpu = gpu.substr(0, 24)
-	info_label.text = "%s · %s" % [renderer_short, gpu if gpu != "" else "GPU"]
+	# Hide heavy developer readout panel during normal gameplay
+	if top_left_bar != null:
+		top_left_bar.visible = false
+	if credit_label != null:
+		credit_label.add_theme_font_size_override("font_size", 10)
+		credit_label.add_theme_color_override("font_color", Color(0.90, 0.93, 0.96, 0.52))
 
 	btn_shadows.pressed.connect(_on_toggle_shadows)
 	btn_cap.pressed.connect(_on_toggle_cap)
 	btn_map.pressed.connect(_on_toggle_map)
+	if minimap != null and minimap.has_signal("map_tapped"):
+		minimap.connect("map_tapped", _on_toggle_map)
 	btn_enter_vehicle.pressed.connect(func() -> void:
 		if _nearby_vehicle != null:
 			enter_vehicle_requested.emit(_nearby_vehicle)
@@ -100,6 +110,7 @@ func _ready() -> void:
 	btn_exit_vehicle.pressed.connect(func() -> void:
 		exit_vehicle_requested.emit()
 	)
+	_apply_scene_glass_styles()
 	_build_landmark_buttons()
 	_build_pro_hud_widgets()
 	_update_fps_buttons()
@@ -109,7 +120,10 @@ func _ready() -> void:
 
 var _speedometer: Control = null
 var _btn_cam_mode: Button = null
+var _nav_bg: PanelContainer = null
 var _nav_label: Label = null
+var _fps_pill: PanelContainer = null
+var _fps_pill_label: Label = null
 var _pause_overlay: ColorRect = null
 var _money_panel: PanelContainer = null
 var _money_label: Label = null
@@ -137,6 +151,33 @@ var _toast_timer: float = 0.0
 var _hit_flash_timer: float = 0.0
 var _fire_finger_id: int = -1
 var _hb_finger_id: int = -1
+
+
+func apply_settings(s: GameSettings) -> void:
+	if s == null:
+		return
+	look_sensitivity = s.camera_sensitivity
+	if _camera_rig != null and _camera_rig.has_method("set_touch_sensitivity"):
+		_camera_rig.call("set_touch_sensitivity", s.camera_sensitivity)
+	_hud_full = s.hud_visible
+	_show_fps = s.show_fps
+	_apply_mode_ui()
+
+
+func set_menu_mode(open: bool) -> void:
+	_menu_open = open
+	if open:
+		_clear_all_touch_states()
+		if _pause_overlay != null:
+			_pause_overlay.visible = false
+	if root_control != null:
+		root_control.visible = not open
+	_apply_mode_ui()
+
+
+func update_radar_overlay(has_target: bool, target_pos: Vector3, traffic_pos: Array[Vector3]) -> void:
+	if minimap != null and minimap.has_method("update_overlay"):
+		minimap.call("update_overlay", has_target, target_pos, traffic_pos)
 
 
 func bind_graphics_manager(gfx: Node) -> void:
@@ -256,43 +297,66 @@ func _set_paused_state(paused: bool) -> void:
 		_clear_all_touch_states()
 
 
+func _apply_scene_glass_styles() -> void:
+	if top_right_panel != null:
+		top_right_panel.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.039, 0.055, 0.078, 0.72), Color(1, 1, 1, 0.14), 16, 1, 10.0, 8.0))
+	if district_label != null:
+		district_label.add_theme_color_override("font_color", UITheme.GOLD)
+		district_label.add_theme_font_size_override("font_size", 11)
+	if btn_map != null:
+		UITheme.style_ghost_button(btn_map, 11, 8)
+		btn_map.custom_minimum_size = Vector2(0, 26)
+	if landmark_bar != null:
+		landmark_bar.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.BG_PANEL, Color(UITheme.GOLD.r, UITheme.GOLD.g, UITheme.GOLD.b, 0.35), 14, 1, 14.0, 10.0))
+	if btn_enter_vehicle != null:
+		UITheme.style_primary_button(btn_enter_vehicle, 16, 14)
+	if btn_exit_vehicle != null:
+		btn_exit_vehicle.focus_mode = Control.FOCUS_NONE
+		btn_exit_vehicle.add_theme_stylebox_override("normal", UITheme.make_panel(Color(0.76, 0.22, 0.18, 0.88), Color(1.0, 0.84, 0.78, 0.72), 14, 1, 18.0, 10.0))
+		btn_exit_vehicle.add_theme_stylebox_override("hover", UITheme.make_panel(Color(0.88, 0.29, 0.24, 0.96), Color.WHITE, 14, 1, 18.0, 10.0))
+		btn_exit_vehicle.add_theme_font_size_override("font_size", 16)
+	# Sleek translucent driving pedals
+	if btn_steer_left != null:
+		btn_steer_left.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.04, 0.06, 0.09, 0.48), Color(1, 1, 1, 0.34), 22, 2, 0, 0))
+	if btn_steer_right != null:
+		btn_steer_right.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.04, 0.06, 0.09, 0.48), Color(1, 1, 1, 0.34), 22, 2, 0, 0))
+	if btn_brake != null:
+		btn_brake.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.68, 0.16, 0.14, 0.62), Color(1.0, 0.56, 0.50, 0.72), 20, 2, 0, 0))
+	if btn_gas != null:
+		btn_gas.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.11, 0.50, 0.28, 0.66), Color(0.46, 0.96, 0.66, 0.78), 20, 2, 0, 0))
+
+
 func _build_pro_hud_widgets() -> void:
-	# Sleek translucent dark glass styling on buttons matching reference mobile HUD
-	_style_run_off = _make_circle_style(Color(0.07, 0.08, 0.11, 0.62), Color(0.92, 0.94, 0.96, 0.72), 44)
-	_style_jump_off = _make_circle_style(Color(0.08, 0.14, 0.19, 0.66), Color(0.84, 0.94, 0.98, 0.80), 50)
+	# Sleek translucent obsidian glass touch styling
+	_style_run_off = UITheme.make_circle(Color(0.04, 0.06, 0.09, 0.50), Color(1, 1, 1, 0.34), 44, 2)
+	_style_jump_off = UITheme.make_circle(Color(0.05, 0.11, 0.15, 0.54), Color(0.184, 0.831, 0.784, 0.62), 50, 2)
 	btn_run_visual.add_theme_stylebox_override("panel", _style_run_off)
 	btn_jump_visual.add_theme_stylebox_override("panel", _style_jump_off)
 
-	# 1. Analog circular speedometer (bottom-right above/beside driving controls)
+	# 1. Modern translucent arc speedometer (clear above GAS/BRAKE pedals)
 	_speedometer = Control.new()
 	_speedometer.name = "Speedometer"
 	_speedometer.set_script(load("res://scripts/ui/speedometer.gd"))
 	_speedometer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speedometer.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_speedometer.offset_left = -156.0
-	_speedometer.offset_top = -258.0
+	_speedometer.offset_left = -168.0
+	_speedometer.offset_top = -334.0
 	_speedometer.offset_right = -24.0
-	_speedometer.offset_bottom = -126.0
+	_speedometer.offset_bottom = -190.0
 	_speedometer.visible = false
 	root_control.add_child(_speedometer)
 
-	# 2. 1P / 3P camera toggle pill (clearly above Brake/Rev pedal with zero overlap!)
+	# 2. 1P / 3P camera toggle pill (cleanly above BRAKE pedal, zero overlap)
 	_btn_cam_mode = Button.new()
 	_btn_cam_mode.name = "BtnCamMode"
 	_btn_cam_mode.text = "CAM 3P"
 	_btn_cam_mode.focus_mode = Control.FOCUS_NONE
 	_btn_cam_mode.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_btn_cam_mode.offset_left = -282.0
-	_btn_cam_mode.offset_top = -224.0
-	_btn_cam_mode.offset_right = -182.0
-	_btn_cam_mode.offset_bottom = -186.0
-	var cam_sb: StyleBoxFlat = StyleBoxFlat.new()
-	cam_sb.bg_color = Color(0.08, 0.10, 0.14, 0.78)
-	cam_sb.border_color = Color(0.90, 0.92, 0.96, 0.70)
-	cam_sb.set_border_width_all(2)
-	cam_sb.set_corner_radius_all(18)
-	_btn_cam_mode.add_theme_stylebox_override("normal", cam_sb)
-	_btn_cam_mode.add_theme_font_size_override("font_size", 14)
+	_btn_cam_mode.offset_top = -208.0
+	_btn_cam_mode.offset_right = -180.0
+	_btn_cam_mode.offset_bottom = -170.0
+	UITheme.style_secondary_button(_btn_cam_mode, 12, 18)
 	_btn_cam_mode.visible = false
 	_btn_cam_mode.pressed.connect(func() -> void:
 		if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.has_method("toggle_camera_mode"):
@@ -301,46 +365,48 @@ func _build_pro_hud_widgets() -> void:
 	)
 	root_control.add_child(_btn_cam_mode)
 
-	# 3. Navigation indicator pill (top-center-left)
-	var nav_bg: PanelContainer = PanelContainer.new()
-	var nsb: StyleBoxFlat = StyleBoxFlat.new()
-	nsb.bg_color = Color(0.06, 0.08, 0.11, 0.72)
-	nsb.border_color = Color(0.98, 0.80, 0.24, 0.75)
-	nsb.set_border_width_all(1)
-	nsb.set_corner_radius_all(12)
-	nsb.content_margin_left = 12; nsb.content_margin_right = 12
-	nsb.content_margin_top = 4; nsb.content_margin_bottom = 4
-	nav_bg.add_theme_stylebox_override("panel", nsb)
-	nav_bg.position = Vector2(18.0, 122.0)
-	nav_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 3. Clean top-left objective / navigation pill (replaces heavy dev panel!)
+	_nav_bg = PanelContainer.new()
+	_nav_bg.name = "ObjectivePill"
+	_nav_bg.add_theme_stylebox_override("panel", UITheme.make_pill(UITheme.BG_OBSIDIAN, Color(UITheme.GOLD.r, UITheme.GOLD.g, UITheme.GOLD.b, 0.56), 999, 1, 16.0, 7.0))
+	_nav_bg.position = Vector2(20.0, 18.0)
+	_nav_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_nav_label = Label.new()
-	_nav_label.text = "● Go to Temple · -- m"
+	_nav_label.text = "● 1/5 Temple Gate · -- m"
 	_nav_label.add_theme_font_size_override("font_size", 13)
-	_nav_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56, 1.0))
-	nav_bg.add_child(_nav_label)
-	root_control.add_child(nav_bg)
+	_nav_label.add_theme_color_override("font_color", UITheme.TEXT_PRIMARY)
+	_nav_bg.add_child(_nav_label)
+	root_control.add_child(_nav_bg)
 
-	# 4. Money display pill + circular Pause button (clear of wider TopRightPanel "Swimming · South Tanks"!)
+	# 3b. Optional compact FPS pill (HIDDEN during normal gameplay; toggle in Settings!)
+	_fps_pill = PanelContainer.new()
+	_fps_pill.name = "FpsPill"
+	_fps_pill.add_theme_stylebox_override("panel", UITheme.make_pill(Color(0.04, 0.06, 0.09, 0.65), UITheme.BORDER_SUBTLE, 999, 1, 10.0, 3.0))
+	_fps_pill.position = Vector2(20.0, 56.0)
+	_fps_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fps_pill.visible = false
+	_fps_pill_label = Label.new()
+	_fps_pill_label.text = "FPS --"
+	_fps_pill_label.add_theme_font_size_override("font_size", 11)
+	_fps_pill_label.add_theme_color_override("font_color", UITheme.TEAL)
+	_fps_pill.add_child(_fps_pill_label)
+	root_control.add_child(_fps_pill)
+
+	# 4. Sleek Money display pill + circular Pause button
 	_money_panel = PanelContainer.new()
-	var msb: StyleBoxFlat = StyleBoxFlat.new()
-	msb.bg_color = Color(0.06, 0.08, 0.10, 0.76)
-	msb.border_color = Color(0.32, 0.82, 0.44, 0.75)
-	msb.set_border_width_all(2)
-	msb.set_corner_radius_all(14)
-	msb.content_margin_left = 12; msb.content_margin_right = 12
-	msb.content_margin_top = 4; msb.content_margin_bottom = 4
-	_money_panel.add_theme_stylebox_override("panel", msb)
+	_money_panel.name = "MoneyPill"
+	_money_panel.add_theme_stylebox_override("panel", UITheme.make_pill(UITheme.BG_OBSIDIAN, Color(UITheme.GREEN.r, UITheme.GREEN.g, UITheme.GREEN.b, 0.62), 999, 1, 14.0, 6.0))
 	_money_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_money_panel.offset_left = -362.0
+	_money_panel.offset_left = -356.0
 	_money_panel.offset_top = 18.0
-	_money_panel.offset_right = -256.0
+	_money_panel.offset_right = -242.0
 	_money_panel.offset_bottom = 52.0
 	_money_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ml: Label = Label.new()
 	ml.text = "$ 12,500"
 	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ml.add_theme_font_size_override("font_size", 16)
-	ml.add_theme_color_override("font_color", Color(0.46, 0.96, 0.54, 1.0))
+	ml.add_theme_font_size_override("font_size", 15)
+	ml.add_theme_color_override("font_color", Color(0.46, 0.96, 0.60, 1.0))
 	_money_label = ml
 	_money_panel.add_child(ml)
 	root_control.add_child(_money_panel)
@@ -350,19 +416,21 @@ func _build_pro_hud_widgets() -> void:
 	_btn_pause.text = "||"
 	_btn_pause.focus_mode = Control.FOCUS_NONE
 	_btn_pause.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_btn_pause.offset_left = -244.0
-	_btn_pause.offset_top = 15.0
-	_btn_pause.offset_right = -202.0
-	_btn_pause.offset_bottom = 57.0
-	_btn_pause.add_theme_stylebox_override("normal", _make_circle_style(Color(0.06, 0.08, 0.11, 0.78), Color(0.94, 0.94, 0.96, 0.85), 22))
-	_btn_pause.add_theme_font_size_override("font_size", 15)
+	_btn_pause.offset_left = -228.0
+	_btn_pause.offset_top = 14.0
+	_btn_pause.offset_right = -184.0
+	_btn_pause.offset_bottom = 58.0
+	_btn_pause.add_theme_stylebox_override("normal", UITheme.make_circle(UITheme.BG_OBSIDIAN, UITheme.BORDER_BRIGHT, 22, 1))
+	_btn_pause.add_theme_stylebox_override("hover", UITheme.make_circle(Color(0.14, 0.19, 0.25, 0.92), UITheme.GOLD, 22, 1))
+	_btn_pause.add_theme_color_override("font_color", UITheme.TEXT_PRIMARY)
+	_btn_pause.add_theme_font_size_override("font_size", 14)
 	_btn_pause.pressed.connect(func() -> void:
 		if _pause_overlay != null:
 			_set_paused_state(not _pause_overlay.visible)
 	)
 	root_control.add_child(_btn_pause)
 
-	# 5. Clean Pause modal overlay
+	# 5. Clean Pause Sheet (Resume, Garage, Map, Settings, Restart Round, Main Menu)
 	_pause_overlay = ColorRect.new()
 	_pause_overlay.name = "PauseOverlay"
 	_pause_overlay.color = Color(0.02, 0.03, 0.05, 0.72)
@@ -372,33 +440,49 @@ func _build_pro_hud_widgets() -> void:
 	pc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_overlay.add_child(pc)
 	var box: PanelContainer = PanelContainer.new()
-	var bsb: StyleBoxFlat = StyleBoxFlat.new()
-	bsb.bg_color = Color(0.09, 0.11, 0.14, 0.95)
-	bsb.border_color = Color(0.96, 0.80, 0.36, 0.80)
-	bsb.set_border_width_all(2)
-	bsb.set_corner_radius_all(16)
-	bsb.content_margin_left = 28; bsb.content_margin_right = 28
-	bsb.content_margin_top = 20; bsb.content_margin_bottom = 20
-	box.add_theme_stylebox_override("panel", bsb)
+	box.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.BG_PANEL, Color(UITheme.GOLD.r, UITheme.GOLD.g, UITheme.GOLD.b, 0.50), 18, 1, 28.0, 22.0))
 	pc.add_child(box)
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 10)
 	box.add_child(vb)
 	var title_l: Label = Label.new()
-	title_l.text = "PAUSED · MARUDHAM"
+	title_l.text = "PAUSED"
 	title_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_l.add_theme_font_size_override("font_size", 20)
+	title_l.add_theme_color_override("font_color", UITheme.GOLD)
+	title_l.add_theme_font_size_override("font_size", 22)
 	vb.add_child(title_l)
-	var b_res: Button = Button.new(); b_res.text = "Resume"; b_res.custom_minimum_size = Vector2(180, 38)
+
+	var b_res: Button = Button.new(); b_res.text = "RESUME"; b_res.custom_minimum_size = Vector2(236, 44)
+	UITheme.style_primary_button(b_res, 15, 12)
 	b_res.pressed.connect(func() -> void: _set_paused_state(false))
 	vb.add_child(b_res)
-	var b_map: Button = Button.new(); b_map.text = "Open Map"; b_map.custom_minimum_size = Vector2(180, 38)
+
+	var b_gar: Button = Button.new(); b_gar.text = "GARAGE"; b_gar.custom_minimum_size = Vector2(236, 42)
+	UITheme.style_secondary_button(b_gar, 14, 12)
+	b_gar.pressed.connect(func() -> void:
+		_pause_overlay.visible = false
+		garage_requested.emit()
+	)
+	vb.add_child(b_gar)
+
+	var b_map: Button = Button.new(); b_map.text = "MAP"; b_map.custom_minimum_size = Vector2(236, 42)
+	UITheme.style_secondary_button(b_map, 14, 12)
 	b_map.pressed.connect(func() -> void:
 		_set_paused_state(false)
 		set_map_open(true)
 	)
 	vb.add_child(b_map)
-	var b_rnd: Button = Button.new(); b_rnd.text = "Restart Round"; b_rnd.custom_minimum_size = Vector2(180, 38)
+
+	var b_set: Button = Button.new(); b_set.text = "SETTINGS"; b_set.custom_minimum_size = Vector2(236, 42)
+	UITheme.style_secondary_button(b_set, 14, 12)
+	b_set.pressed.connect(func() -> void:
+		_pause_overlay.visible = false
+		settings_requested.emit()
+	)
+	vb.add_child(b_set)
+
+	var b_rnd: Button = Button.new(); b_rnd.text = "RESTART ROUND"; b_rnd.custom_minimum_size = Vector2(236, 40)
+	UITheme.style_ghost_button(b_rnd, 13, 10)
 	b_rnd.pressed.connect(func() -> void:
 		_set_paused_state(false)
 		if _round_overlay != null:
@@ -407,9 +491,15 @@ func _build_pro_hud_widgets() -> void:
 			_restart_cb.call()
 	)
 	vb.add_child(b_rnd)
-	var b_rst: Button = Button.new(); b_rst.text = "Restart Scene"; b_rst.custom_minimum_size = Vector2(180, 38)
-	b_rst.pressed.connect(func() -> void: get_tree().reload_current_scene())
-	vb.add_child(b_rst)
+
+	var b_menu: Button = Button.new(); b_menu.text = "MAIN MENU"; b_menu.custom_minimum_size = Vector2(236, 40)
+	UITheme.style_ghost_button(b_menu, 13, 10)
+	b_menu.pressed.connect(func() -> void:
+		_pause_overlay.visible = false
+		main_menu_requested.emit()
+	)
+	vb.add_child(b_menu)
+	root_control.add_child(_pause_overlay)
 
 	# 5b. Round Complete / Time's Up Summary Modal with Play Again & Free Roam
 	_round_overlay = ColorRect.new()
@@ -421,14 +511,7 @@ func _build_pro_hud_widgets() -> void:
 	rpc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_round_overlay.add_child(rpc)
 	var rbox: PanelContainer = PanelContainer.new()
-	var rsb: StyleBoxFlat = StyleBoxFlat.new()
-	rsb.bg_color = Color(0.08, 0.11, 0.15, 0.96)
-	rsb.border_color = Color(0.98, 0.80, 0.24, 0.92)
-	rsb.set_border_width_all(3)
-	rsb.set_corner_radius_all(18)
-	rsb.content_margin_left = 34; rsb.content_margin_right = 34
-	rsb.content_margin_top = 24; rsb.content_margin_bottom = 24
-	rbox.add_theme_stylebox_override("panel", rsb)
+	rbox.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.BG_PANEL, UITheme.GOLD, 18, 2, 34.0, 26.0))
 	rpc.add_child(rbox)
 	var rvb: VBoxContainer = VBoxContainer.new()
 	rvb.add_theme_constant_override("separation", 14)
@@ -440,13 +523,14 @@ func _build_pro_hud_widgets() -> void:
 	rvb.add_child(_round_title)
 	_round_stats = Label.new()
 	_round_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_round_stats.add_theme_color_override("font_color", UITheme.TEXT_PRIMARY)
 	_round_stats.add_theme_font_size_override("font_size", 16)
 	rvb.add_child(_round_stats)
 	var b_again: Button = Button.new()
 	b_again.name = "BtnPlayAgain"
 	b_again.text = "PLAY AGAIN"
-	b_again.custom_minimum_size = Vector2(220, 44)
-	b_again.add_theme_font_size_override("font_size", 17)
+	b_again.custom_minimum_size = Vector2(236, 46)
+	UITheme.style_primary_button(b_again, 16, 12)
 	b_again.pressed.connect(func() -> void:
 		_round_overlay.visible = false
 		_set_paused_state(false)
@@ -457,7 +541,8 @@ func _build_pro_hud_widgets() -> void:
 	var b_roam: Button = Button.new()
 	b_roam.name = "BtnFreeRoam"
 	b_roam.text = "FREE ROAM"
-	b_roam.custom_minimum_size = Vector2(220, 40)
+	b_roam.custom_minimum_size = Vector2(236, 42)
+	UITheme.style_secondary_button(b_roam, 14, 12)
 	b_roam.pressed.connect(func() -> void:
 		_round_overlay.visible = false
 		_set_paused_state(false)
@@ -466,84 +551,24 @@ func _build_pro_hud_widgets() -> void:
 	)
 	rvb.add_child(b_roam)
 	root_control.add_child(_round_overlay)
-	var sens_lbl: Label = Label.new()
-	sens_lbl.text = "Camera Sensitivity: 1.0x"
-	sens_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sens_lbl.add_theme_font_size_override("font_size", 13)
-	vb.add_child(sens_lbl)
-	var sens_slider: HSlider = HSlider.new()
-	sens_slider.min_value = 0.0025
-	sens_slider.max_value = 0.0110
-	sens_slider.step = 0.0005
-	sens_slider.value = look_sensitivity
-	sens_slider.custom_minimum_size = Vector2(180, 22)
-	sens_slider.value_changed.connect(func(v: float) -> void:
-		look_sensitivity = v
-		sens_lbl.text = "Camera Sensitivity: %.1fx" % (v / 0.0055)
-		if _camera_rig != null and _camera_rig.has_method("set_touch_sensitivity"):
-			_camera_rig.call("set_touch_sensitivity", v)
-	)
-	vb.add_child(sens_slider)
 
-	var gfx_lbl: Label = Label.new()
-	gfx_lbl.text = "Graphics Quality"
-	gfx_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gfx_lbl.add_theme_font_size_override("font_size", 13)
-	vb.add_child(gfx_lbl)
-	_opt_quality = OptionButton.new()
-	_opt_quality.custom_minimum_size = Vector2(180, 32)
-	for qn: String in ["Low", "Medium", "High", "Ultra"]:
-		_opt_quality.add_item(qn)
-	_opt_quality.selected = 2
-	_opt_quality.item_selected.connect(func(idx: int) -> void:
-		if _gfx_manager != null and _gfx_manager.has_method("set_quality"):
-			_gfx_manager.call("set_quality", idx)
-	)
-	vb.add_child(_opt_quality)
+	# 6. Modern translucent circular joystick styling
+	joystick_base.add_theme_stylebox_override("panel", UITheme.make_circle(Color(0.04, 0.06, 0.09, 0.36), Color(1, 1, 1, 0.38), 90, 2))
+	joystick_knob.add_theme_stylebox_override("panel", UITheme.make_circle(Color(0.95, 0.97, 1.0, 0.72), UITheme.TEAL, 48, 2))
 
-	var atm_lbl: Label = Label.new()
-	atm_lbl.text = "Atmosphere / Time"
-	atm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	atm_lbl.add_theme_font_size_override("font_size", 13)
-	vb.add_child(atm_lbl)
-	_opt_atmos = OptionButton.new()
-	_opt_atmos.custom_minimum_size = Vector2(180, 32)
-	for an: String in ["Daytime", "Sunset", "Night", "Rainy"]:
-		_opt_atmos.add_item(an)
-	_opt_atmos.selected = 0
-	_opt_atmos.item_selected.connect(func(idx: int) -> void:
-		if _gfx_manager != null and _gfx_manager.has_method("set_atmosphere"):
-			_gfx_manager.call("set_atmosphere", idx)
-	)
-	vb.add_child(_opt_atmos)
-	root_control.add_child(_pause_overlay)
-
-	# 6. Modern translucent circular joystick styling (fixed home, crisp glowing ring & thumb indicator)
-	var j_base_sb: StyleBoxFlat = StyleBoxFlat.new()
-	j_base_sb.bg_color = Color(0.05, 0.07, 0.10, 0.42)
-	j_base_sb.border_color = Color(0.92, 0.95, 0.98, 0.56)
-	j_base_sb.set_border_width_all(3)
-	j_base_sb.set_corner_radius_all(90)
-	joystick_base.add_theme_stylebox_override("panel", j_base_sb)
-	var j_knob_sb: StyleBoxFlat = StyleBoxFlat.new()
-	j_knob_sb.bg_color = Color(0.94, 0.96, 1.0, 0.78)
-	j_knob_sb.border_color = Color(0.24, 0.76, 0.98, 0.92)
-	j_knob_sb.set_border_width_all(3)
-	j_knob_sb.set_corner_radius_all(48)
-	joystick_knob.add_theme_stylebox_override("panel", j_knob_sb)
-
-	# 7. Fictional Weapon HUD (Weapon cycle pill, AIM/FIRE/R buttons, Crosshair, Toast banner)
+	# 7. Fictional Weapon HUD (Weapon cycle pill, AIM/FIRE/R buttons, Crosshair, Toast)
 	_btn_weapon = Button.new()
 	_btn_weapon.name = "BtnWeaponSelect"
 	_btn_weapon.text = "[2] Dart Pistol  12/60"
 	_btn_weapon.focus_mode = Control.FOCUS_NONE
 	_btn_weapon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_btn_weapon.offset_left = -418.0
+	_btn_weapon.offset_left = -396.0
 	_btn_weapon.offset_top = 60.0
-	_btn_weapon.offset_right = -202.0
+	_btn_weapon.offset_right = -184.0
 	_btn_weapon.offset_bottom = 92.0
-	_btn_weapon.add_theme_font_size_override("font_size", 12)
-	_btn_weapon.add_theme_stylebox_override("normal", _make_circle_style(Color(0.06, 0.09, 0.14, 0.80), Color(0.28, 0.88, 1.0, 0.80), 12))
+	_btn_weapon.add_theme_font_size_override("font_size", 11)
+	_btn_weapon.add_theme_stylebox_override("normal", UITheme.make_pill(UITheme.BG_OBSIDIAN, Color(UITheme.TEAL.r, UITheme.TEAL.g, UITheme.TEAL.b, 0.60), 999, 1, 12.0, 4.0))
+	_btn_weapon.add_theme_color_override("font_color", UITheme.TEXT_PRIMARY)
 	_btn_weapon.pressed.connect(func() -> void:
 		if _weapon_sys != null:
 			_weapon_sys.cycle_weapon(1)
@@ -559,8 +584,9 @@ func _build_pro_hud_widgets() -> void:
 	_btn_fire.offset_top = -172.0
 	_btn_fire.offset_right = -236.0
 	_btn_fire.offset_bottom = -92.0
-	_btn_fire.add_theme_font_size_override("font_size", 15)
-	_btn_fire.add_theme_stylebox_override("normal", _make_circle_style(Color(0.76, 0.18, 0.14, 0.82), Color(1.0, 0.72, 0.42, 0.92), 40))
+	_btn_fire.add_theme_font_size_override("font_size", 14)
+	_btn_fire.add_theme_stylebox_override("normal", UITheme.make_circle(Color(0.76, 0.18, 0.14, 0.72), Color(1.0, 0.72, 0.42, 0.88), 40, 2))
+	_btn_fire.add_theme_color_override("font_color", Color.WHITE)
 	_btn_fire.button_down.connect(func() -> void:
 		if _weapon_sys != null: _weapon_sys.set_touch_fire(true)
 	)
@@ -579,7 +605,8 @@ func _build_pro_hud_widgets() -> void:
 	_btn_aim.offset_right = -156.0
 	_btn_aim.offset_bottom = -172.0
 	_btn_aim.add_theme_font_size_override("font_size", 13)
-	_btn_aim.add_theme_stylebox_override("normal", _make_circle_style(Color(0.08, 0.14, 0.22, 0.78), Color(0.32, 0.90, 1.0, 0.85), 34))
+	_btn_aim.add_theme_stylebox_override("normal", UITheme.make_circle(Color(0.05, 0.10, 0.16, 0.58), Color(UITheme.TEAL.r, UITheme.TEAL.g, UITheme.TEAL.b, 0.76), 34, 2))
+	_btn_aim.add_theme_color_override("font_color", UITheme.TEXT_PRIMARY)
 	_btn_aim.pressed.connect(func() -> void:
 		if _weapon_sys != null: _weapon_sys.toggle_aim()
 	)
@@ -594,14 +621,15 @@ func _build_pro_hud_widgets() -> void:
 	_btn_reload.offset_top = -256.0
 	_btn_reload.offset_right = -78.0
 	_btn_reload.offset_bottom = -202.0
-	_btn_reload.add_theme_font_size_override("font_size", 15)
-	_btn_reload.add_theme_stylebox_override("normal", _make_circle_style(Color(0.08, 0.10, 0.14, 0.76), Color(0.92, 0.94, 0.98, 0.78), 28))
+	_btn_reload.add_theme_font_size_override("font_size", 14)
+	_btn_reload.add_theme_stylebox_override("normal", UITheme.make_circle(Color(0.04, 0.06, 0.09, 0.54), Color(1, 1, 1, 0.48), 28, 2))
+	_btn_reload.add_theme_color_override("font_color", UITheme.TEXT_PRIMARY)
 	_btn_reload.pressed.connect(func() -> void:
 		if _weapon_sys != null: _weapon_sys.request_reload()
 	)
 	root_control.add_child(_btn_reload)
 
-	# 8. Driving Handbrake (HB) button + Vehicle Health Bar
+	# 8. Driving Handbrake (HB) button (health arc now lives cleanly inside Speedometer!)
 	_btn_handbrake = Button.new()
 	_btn_handbrake.name = "BtnHandbrake"
 	_btn_handbrake.text = "HB"
@@ -612,8 +640,9 @@ func _build_pro_hud_widgets() -> void:
 	_btn_handbrake.offset_right = -292.0
 	_btn_handbrake.offset_bottom = -60.0
 	_btn_handbrake.visible = false
-	_btn_handbrake.add_theme_font_size_override("font_size", 14)
-	_btn_handbrake.add_theme_stylebox_override("normal", _make_circle_style(Color(0.32, 0.10, 0.10, 0.80), Color(1.0, 0.52, 0.24, 0.90), 32))
+	_btn_handbrake.add_theme_font_size_override("font_size", 13)
+	_btn_handbrake.add_theme_stylebox_override("normal", UITheme.make_circle(Color(0.28, 0.10, 0.09, 0.64), Color(UITheme.AMBER.r, UITheme.AMBER.g, UITheme.AMBER.b, 0.85), 32, 2))
+	_btn_handbrake.add_theme_color_override("font_color", UITheme.TEXT_PRIMARY)
 	_btn_handbrake.button_down.connect(func() -> void:
 		if _active_vehicle != null and _active_vehicle.has_method("set_handbrake_held"):
 			_active_vehicle.call("set_handbrake_held", true)
@@ -624,25 +653,11 @@ func _build_pro_hud_widgets() -> void:
 	)
 	root_control.add_child(_btn_handbrake)
 
-	_veh_hp_bar = ProgressBar.new()
-	_veh_hp_bar.name = "VehicleHPBar"
-	_veh_hp_bar.min_value = 0.0; _veh_hp_bar.max_value = 100.0; _veh_hp_bar.value = 100.0
-	_veh_hp_bar.show_percentage = false
-	_veh_hp_bar.visible = false
-	_veh_hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_veh_hp_bar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_veh_hp_bar.offset_left = -152.0
-	_veh_hp_bar.offset_top = -278.0
-	_veh_hp_bar.offset_right = -24.0
-	_veh_hp_bar.offset_bottom = -268.0
-	var hp_bg: StyleBoxFlat = StyleBoxFlat.new(); hp_bg.bg_color = Color(0.06, 0.08, 0.10, 0.72); hp_bg.set_corner_radius_all(6)
-	var hp_fill: StyleBoxFlat = StyleBoxFlat.new(); hp_fill.bg_color = Color(0.28, 0.92, 0.44, 0.92); hp_fill.set_corner_radius_all(6)
-	_veh_hp_bar.add_theme_stylebox_override("background", hp_bg)
-	_veh_hp_bar.add_theme_stylebox_override("fill", hp_fill)
-	root_control.add_child(_veh_hp_bar)
 	if look_hint != null:
 		look_hint.offset_top = -286.0
 		look_hint.offset_bottom = -262.0
+		look_hint.add_theme_font_size_override("font_size", 11)
+		look_hint.modulate.a = 0.42
 
 	# 9. Crisp Dynamic Center Crosshair + Toast Feedback Label
 	_crosshair = Control.new()
@@ -650,15 +665,15 @@ func _build_pro_hud_widgets() -> void:
 	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crosshair_dot = ColorRect.new()
-	_crosshair_dot.size = Vector2(6, 6); _crosshair_dot.position = Vector2(-3, -3)
-	_crosshair_dot.color = Color(0.45, 0.96, 1.0, 0.85)
+	_crosshair_dot.size = Vector2(5, 5); _crosshair_dot.position = Vector2(-2.5, -2.5)
+	_crosshair_dot.color = Color(UITheme.TEAL.r, UITheme.TEAL.g, UITheme.TEAL.b, 0.88)
 	_crosshair_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crosshair.add_child(_crosshair_dot)
-	for tick: Vector2 in [Vector2(-14, -1), Vector2(6, -1), Vector2(-1, -14), Vector2(-1, 6)]:
+	for tick: Vector2 in [Vector2(-13, -1), Vector2(5, -1), Vector2(-1, -13), Vector2(-1, 5)]:
 		var tr: ColorRect = ColorRect.new()
 		tr.size = Vector2(8, 2) if absf(tick.x) > 2.0 else Vector2(2, 8)
 		tr.position = tick
-		tr.color = Color(0.95, 0.98, 1.0, 0.76)
+		tr.color = Color(0.95, 0.98, 1.0, 0.72)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_crosshair.add_child(tr)
 	root_control.add_child(_crosshair)
@@ -667,10 +682,10 @@ func _build_pro_hud_widgets() -> void:
 	_toast_label.name = "ToastNotice"
 	_toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast_label.offset_left = -220.0; _toast_label.offset_right = 220.0
-	_toast_label.offset_top = 104.0; _toast_label.offset_bottom = 132.0
+	_toast_label.offset_top = 82.0; _toast_label.offset_bottom = 112.0
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.add_theme_font_size_override("font_size", 15)
-	_toast_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	_toast_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	_toast_label.add_theme_constant_override("shadow_offset_y", 2)
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_label.visible = false
@@ -780,46 +795,63 @@ func _clear_all_touch_states() -> void:
 
 func _apply_mode_ui() -> void:
 	var driving: bool = _active_vehicle != null
-	joystick_base.visible = not _map_open and not driving
-	btn_run_visual.visible = not _map_open and not driving
-	btn_jump_visual.visible = not _map_open and not driving
-	look_hint.visible = not _map_open and not driving
-	drive_controls.visible = not _map_open and driving
-	btn_exit_vehicle.visible = not _map_open and driving
-	btn_enter_vehicle.visible = not _map_open and not driving and _nearby_vehicle != null
-	speed_label.visible = not _map_open and driving
+	var play_vis: bool = (not _map_open) and (not _menu_open)
+	if top_left_bar != null:
+		top_left_bar.visible = false
+	if _nav_bg != null:
+		_nav_bg.visible = play_vis and _hud_full
+	if _fps_pill != null:
+		_fps_pill.visible = play_vis and _show_fps
+	if _money_panel != null:
+		_money_panel.visible = play_vis and _hud_full
+	if top_right_panel != null:
+		top_right_panel.visible = (not _menu_open) and (_map_open or _hud_full)
+	if _btn_pause != null:
+		_btn_pause.visible = play_vis
+	joystick_base.visible = play_vis and not driving
+	btn_run_visual.visible = play_vis and not driving
+	btn_jump_visual.visible = play_vis and not driving
+	look_hint.visible = play_vis and not driving and _hud_full
+	drive_controls.visible = play_vis and driving
+	btn_exit_vehicle.visible = play_vis and driving
+	btn_enter_vehicle.visible = play_vis and not driving and _nearby_vehicle != null
+	speed_label.visible = false
 	if _speedometer != null:
-		_speedometer.visible = not _map_open and driving
+		_speedometer.visible = play_vis and driving
 	if _btn_handbrake != null:
-		_btn_handbrake.visible = not _map_open and driving
+		_btn_handbrake.visible = play_vis and driving
 	if _veh_hp_bar != null:
-		_veh_hp_bar.visible = not _map_open and driving
+		_veh_hp_bar.visible = false
 	if _btn_weapon != null:
-		_btn_weapon.visible = not _map_open and not driving
+		_btn_weapon.visible = play_vis and not driving and _hud_full
 	if _btn_fire != null:
-		_btn_fire.visible = not _map_open and not driving
+		_btn_fire.visible = play_vis and not driving
 		if not _btn_fire.visible and _weapon_sys != null:
 			_weapon_sys.set_touch_fire(false)
 	if _btn_aim != null:
-		_btn_aim.visible = not _map_open and not driving
+		_btn_aim.visible = play_vis and not driving
 	if _btn_reload != null:
-		_btn_reload.visible = not _map_open and not driving
+		_btn_reload.visible = play_vis and not driving
 	if _crosshair != null:
-		_crosshair.visible = not _map_open and not driving
+		_crosshair.visible = play_vis and not driving
 	if _btn_cam_mode != null:
-		_btn_cam_mode.visible = not _map_open and driving
+		_btn_cam_mode.visible = play_vis and driving
 		if driving and _active_vehicle.has_method("is_first_person"):
 			_btn_cam_mode.text = "CAM 1P" if bool(_active_vehicle.call("is_first_person")) else "CAM 3P"
-	landmark_bar.visible = _map_open
+	if credit_label != null:
+		credit_label.visible = play_vis and _hud_full
+	landmark_bar.visible = _map_open and not _menu_open
 	btn_map.text = "PLAY" if _map_open else "MAP"
 
 
 func _process(delta: float) -> void:
+	if _menu_open:
+		return
 	_fps_accum += delta
 	if _fps_accum >= 0.35:
 		var fps: int = int(round(Engine.get_frames_per_second()))
-		var cap_txt: String = "30" if _cap_30 else "Max"
-		fps_label.text = "MARUDHAM  |  FPS: %d / %s" % [fps, cap_txt]
+		if _fps_pill_label != null and _show_fps:
+			_fps_pill_label.text = "%d FPS" % fps
 		_fps_accum = 0.0
 
 	if _toast_timer > 0.0:
@@ -839,15 +871,11 @@ func _process(delta: float) -> void:
 		district_label.text = MarudhamMapData.get_district_name(vpos)
 		var kmh: int = int(_active_vehicle.call("get_speed_kmh"))
 		var kind_lbl: String = str(_active_vehicle.get("vehicle_kind")).to_upper()
-		speed_label.text = "%d km/h · %s" % [kmh, kind_lbl]
 		if _speedometer != null:
 			var gear_s: String = str(_active_vehicle.call("get_gear_label")) if _active_vehicle.has_method("get_gear_label") else "1"
 			var rpm_v: float = float(_active_vehicle.call("get_rpm_norm")) if _active_vehicle.has_method("get_rpm_norm") else 0.2
-			_speedometer.call("update_telemetry", kmh, rpm_v, gear_s)
-		if _veh_hp_bar != null and _active_vehicle.has_method("get_health_norm"):
-			var hp_n: float = float(_active_vehicle.call("get_health_norm"))
-			_veh_hp_bar.value = hp_n * 100.0
-			_veh_hp_bar.modulate = Color(0.32, 1.0, 0.44) if hp_n > 0.55 else (Color(1.0, 0.80, 0.24) if hp_n > 0.28 else Color(1.0, 0.28, 0.22))
+			var hp_n: float = float(_active_vehicle.call("get_health_norm")) if _active_vehicle.has_method("get_health_norm") else 1.0
+			_speedometer.call("update_telemetry", kmh, rpm_v, gear_s, kind_lbl, hp_n)
 	elif _player != null and is_instance_valid(_player):
 		var ppos: Vector3 = (_player as Node3D).global_position
 		ref_pos = ppos; has_pos = true
@@ -868,7 +896,7 @@ func _process(delta: float) -> void:
 				_crosshair_dot.color = Color(1.0, 0.34, 0.24, 1.0)
 				_crosshair.scale = Vector2(1.12, 1.12)
 			else:
-				_crosshair_dot.color = Color(0.45, 0.96, 1.0, 0.85)
+				_crosshair_dot.color = Color(UITheme.TEAL.r, UITheme.TEAL.g, UITheme.TEAL.b, 0.88)
 				_crosshair.scale = Vector2.ONE if not _weapon_sys.is_aiming() else Vector2(0.84, 0.84)
 
 	if has_pos and _nav_label != null:
@@ -903,14 +931,14 @@ func _push_drive_inputs() -> void:
 	var throttle: float = (1.0 if gas_on else 0.0) - (1.0 if brk_on else 0.0)
 	var steer: float = (1.0 if sr_on else 0.0) - (1.0 if sl_on else 0.0)
 	_active_vehicle.call("set_touch_controls", throttle, steer)
-	btn_gas.modulate = Color(1.15, 1.15, 1.15, 1.0) if gas_on else Color(1, 1, 1, 0.88)
-	btn_brake.modulate = Color(1.15, 1.15, 1.15, 1.0) if brk_on else Color(1, 1, 1, 0.88)
-	btn_steer_left.modulate = Color(1.15, 1.15, 1.15, 1.0) if sl_on else Color(1, 1, 1, 0.88)
-	btn_steer_right.modulate = Color(1.15, 1.15, 1.15, 1.0) if sr_on else Color(1, 1, 1, 0.88)
+	btn_gas.modulate = Color(1.18, 1.18, 1.18, 1.0) if gas_on else Color(1, 1, 1, 0.90)
+	btn_brake.modulate = Color(1.18, 1.18, 1.18, 1.0) if brk_on else Color(1, 1, 1, 0.90)
+	btn_steer_left.modulate = Color(1.18, 1.18, 1.18, 1.0) if sl_on else Color(1, 1, 1, 0.90)
+	btn_steer_right.modulate = Color(1.18, 1.18, 1.18, 1.0) if sr_on else Color(1, 1, 1, 0.90)
 
 
 func _input(event: InputEvent) -> void:
-	if _map_open:
+	if _map_open or _menu_open:
 		return
 	if event is InputEventScreenTouch:
 		_handle_screen_touch(event as InputEventScreenTouch)
@@ -932,21 +960,21 @@ func _hit_control(ctrl: Control, canvas_pos: Vector2, pad: float = 14.0) -> bool
 
 
 func _is_blocked_by_hud(pos: Vector2) -> bool:
+	if _menu_open:
+		return true
 	if _pause_overlay != null and _pause_overlay.visible:
 		return true
 	if _round_overlay != null and _round_overlay.visible:
 		return true
 	if _hit_control(_btn_pause, pos, 8.0) or _hit_control(_money_panel, pos, 6.0) or _hit_control(_btn_cam_mode, pos, 6.0):
 		return true
-	if _hit_control(btn_shadows, pos, 6.0) or _hit_control(btn_cap, pos, 6.0) or _hit_control(btn_map, pos, 8.0):
+	if _hit_control(_nav_bg, pos, 6.0) or _hit_control(_fps_pill, pos, 6.0) or _hit_control(btn_map, pos, 8.0):
 		return true
 	if _hit_control(btn_enter_vehicle, pos, 10.0) or _hit_control(btn_exit_vehicle, pos, 10.0):
 		return true
 	if _hit_control(_btn_weapon, pos, 8.0) or _hit_control(_btn_fire, pos, 12.0) or _hit_control(_btn_aim, pos, 10.0) or _hit_control(_btn_reload, pos, 10.0) or _hit_control(_btn_handbrake, pos, 12.0):
 		return true
-	var tl: Control = root_control.get_node_or_null("TopLeftBar") as Control
-	var tr: Control = root_control.get_node_or_null("TopRightPanel") as Control
-	if _hit_control(tl, pos, 6.0) or _hit_control(tr, pos, 6.0):
+	if _hit_control(top_right_panel, pos, 6.0) or _hit_control(minimap, pos, 6.0):
 		return true
 	return false
 

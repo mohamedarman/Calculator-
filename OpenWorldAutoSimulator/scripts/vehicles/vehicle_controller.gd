@@ -293,6 +293,14 @@ func toggle_camera_mode() -> void:
 	_apply_camera_active(true)
 
 
+func set_camera_mode(first_person: bool) -> void:
+	if _first_person == first_person:
+		return
+	_first_person = first_person
+	if _occupied:
+		_apply_camera_active(true)
+
+
 func _apply_camera_active(active: bool) -> void:
 	if follow_camera != null:
 		follow_camera.current = active and not _first_person
