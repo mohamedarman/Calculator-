@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   GODOT_RELEASE_TAG: "4.8-stable"
@@ -137,3 +137,21 @@ jobs:
           path: builds/${{ env.APK_NAME }}
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish public GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v1.2.0-phase-a"
+          NOTES="Public downloadable Android ARM64 debug APK for **MARUDHAM** (Phase A: 198 varied South Indian buildings across 7 LOD archetypes, 7 custom civic landmarks, walkable 7-tier Rajagopuram temple complex, 8 parked drivable vehicles incl. Delivery Van & Truck, live left-hand traffic, 3 fictional weapons, daytime lighting). Package: \`com.oas.marudham.phasea\` (\`1.2.0-pa\`, \`arm64-v8a\`, target SDK 36)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "builds/$APK_NAME" --clobber
+          else
+            gh release create "$TAG" "builds/$APK_NAME" \
+              --target "$GITHUB_SHA" \
+              --title "MARUDHAM — Phase A (Android ARM64 APK)" \
+              --notes "$NOTES" \
+              --latest
+          fi
