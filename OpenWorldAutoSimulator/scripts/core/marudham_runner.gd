@@ -16,6 +16,9 @@ const MAX_HIJACKED_PARKED: int = 6
 @onready var drivable_bus: CharacterBody3D = $DrivableBus
 @onready var drivable_auto: CharacterBody3D = $DrivableAuto
 @onready var drivable_truck: CharacterBody3D = get_node_or_null("DrivableTruck") as CharacterBody3D
+@onready var drivable_van: CharacterBody3D = get_node_or_null("DrivableVan") as CharacterBody3D
+@onready var drivable_car_nw: CharacterBody3D = get_node_or_null("DrivableCarNW") as CharacterBody3D
+@onready var drivable_bike_east: CharacterBody3D = get_node_or_null("DrivableBikeEast") as CharacterBody3D
 @onready var traffic_manager: Node3D = $TrafficManager
 
 var _cam_rig: Node3D = null
@@ -33,8 +36,11 @@ func _ready() -> void:
 	Engine.max_fps = 30
 	_cam_rig = player.call("get_camera_rig") as Node3D
 	_vehicles = [drivable_car, drivable_bike, drivable_bus, drivable_auto]
-	if drivable_truck != null:
-		_vehicles.append(drivable_truck)
+	for extra_v: CharacterBody3D in [drivable_truck, drivable_van, drivable_car_nw, drivable_bike_east]:
+		if extra_v != null:
+			_vehicles.append(extra_v)
+	if drivable_car_nw != null and drivable_car_nw.has_method("set_body_color"):
+		drivable_car_nw.call("set_body_color", Color(0.76, 0.22, 0.18, 1.0))
 	_teleport_player(world.call("get_spawn_position") as Vector3, float(world.call("get_spawn_yaw_deg")))
 
 	_weapons = WeaponSystem.new()

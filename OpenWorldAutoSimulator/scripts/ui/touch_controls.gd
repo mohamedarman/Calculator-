@@ -582,6 +582,7 @@ func _enter_label_for(kind: String) -> String:
 		"bus": return "ENTER BUS"
 		"auto": return "ENTER AUTO"
 		"truck": return "ENTER TRUCK"
+		"van": return "ENTER VAN"
 		_: return "ENTER CAR"
 
 
@@ -591,6 +592,7 @@ func _exit_label_for(kind: String) -> String:
 		"bus": return "EXIT BUS"
 		"auto": return "EXIT AUTO"
 		"truck": return "EXIT TRUCK"
+		"van": return "EXIT VAN"
 		_: return "EXIT CAR"
 
 

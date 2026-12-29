@@ -55,6 +55,8 @@ func _ready() -> void:
 	_hp = max_health
 	if vehicle_kind == "truck" and visual != null and visual.get_node_or_null("Model") == null:
 		TruckBuilder.build_truck_visual(visual)
+	elif vehicle_kind == "van" and visual != null and visual.get_node_or_null("Model") == null:
+		VanBuilder.build_van_visual(visual)
 	if spring_arm != null:
 		spring_arm.add_excluded_object(get_rid())
 	if follow_camera != null:
@@ -104,10 +106,12 @@ func _build_headlights() -> void:
 		xs = [-0.78, 0.78]
 	elif vehicle_kind == "truck":
 		xs = [-0.82, 0.82]
+	elif vehicle_kind == "van":
+		xs = [-0.62, 0.62]
 	else:
 		xs = [-0.52, 0.52]
-	var z_front: float = -0.88 if vehicle_kind == "bike" else (-1.36 if vehicle_kind == "auto" else (-4.18 if vehicle_kind == "bus" else (-3.32 if vehicle_kind == "truck" else -2.02)))
-	var y_h: float = 0.78 if vehicle_kind == "bike" else (0.72 if vehicle_kind == "auto" else (1.02 if vehicle_kind == "bus" else (0.88 if vehicle_kind == "truck" else 0.72)))
+	var z_front: float = -0.88 if vehicle_kind == "bike" else (-1.36 if vehicle_kind == "auto" else (-4.18 if vehicle_kind == "bus" else (-3.32 if vehicle_kind == "truck" else (-2.45 if vehicle_kind == "van" else -2.02))))
+	var y_h: float = 0.78 if vehicle_kind == "bike" else (0.72 if vehicle_kind == "auto" else (1.02 if vehicle_kind == "bus" else (0.88 if vehicle_kind == "truck" else (0.78 if vehicle_kind == "van" else 0.72))))
 
 	var bulb: SphereMesh = SphereMesh.new()
 	bulb.radius = 0.065 if vehicle_kind == "car" else (0.08 if is_bike else 0.11)
@@ -454,7 +458,7 @@ func _physics_process(delta: float) -> void:
 	var fwd3: Vector3 = -global_transform.basis.z
 	var fwd2: Vector2 = Vector2(fwd3.x, fwd3.z).normalized()
 	var desired_vel: Vector2 = fwd2 * _speed
-	var lateral_grip: float = 2.6 if handbrake else (10.5 if vehicle_kind == "bike" else (6.8 if vehicle_kind == "truck" or vehicle_kind == "bus" else 8.8))
+	var lateral_grip: float = 2.6 if handbrake else (10.5 if vehicle_kind == "bike" else (6.8 if vehicle_kind == "truck" or vehicle_kind == "bus" else (7.8 if vehicle_kind == "van" else 8.8)))
 	_vel_xz = _vel_xz.lerp(desired_vel, minf(1.0, delta * lateral_grip))
 
 	velocity.x = _vel_xz.x
@@ -514,7 +518,7 @@ func _physics_process(delta: float) -> void:
 			visual.rotation.z = lerp_angle(visual.rotation.z, target_roll, 9.0 * delta)
 			visual.rotation.x = lerpf(visual.rotation.x, clampf(throttle * -0.04, -0.05, 0.05), 8.0 * delta)
 		else:
-			var roll_mult: float = 0.065 if (vehicle_kind == "truck" or vehicle_kind == "bus") else 0.048
+			var roll_mult: float = 0.065 if (vehicle_kind == "truck" or vehicle_kind == "bus") else (0.056 if vehicle_kind == "van" else 0.048)
 			var target_pitch: float = clampf(throttle * -0.024 + (0.040 if braking else 0.0), -0.032, 0.045)
 			var target_roll_c: float = _steer_angle * clampf(abs_spd / 14.0, 0.0, 1.0) * roll_mult
 			visual.rotation.x = lerpf(visual.rotation.x, target_pitch, 7.0 * delta)

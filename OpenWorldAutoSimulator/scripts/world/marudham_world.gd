@@ -374,8 +374,8 @@ func _build_whole_town() -> void:
 	# 4. All 3 ponds / tanks matching the uploaded map layout (all with water-edge barriers!)
 	_build_all_ponds(world_root)
 
-	# 5. Real CC0 3D Hero Landmarks: South Indian Temple complex & Bus Stand
-	_spawn_glb_prop(world_root, "res://models/temple_complex.glb", Vector3(-73.0, 0.0, -14.0), 90.0, Vector3.ONE, Vector3(24.0, 22.0, 44.0), Vector3(-11.0, 11.0, 0.0))
+	# 5. Walkable Dravidian Temple Complex (solid closed walls/pillars/roofs, 6m East Gate, exact colliders) & Bus Stand
+	TempleBuilder.build_temple(world_root, _load_tex("tex_temple_stone.png"), _load_tex("tex_temple_normal.png"), _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"))
 	_build_temple_arch(world_root, Vector3(-10.5, 0.0, -14.0))
 	_spawn_glb_prop(world_root, "res://models/bus_stand.glb", Vector3(17.5, 0.0, 4.0), 0.0, Vector3.ONE, Vector3(12.0, 5.5, 25.0), Vector3(1.5, 2.75, 0.0))
 
