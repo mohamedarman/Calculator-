@@ -22,6 +22,10 @@ var _smooth_radial: float = 0.0
 
 func set_blur_enabled(enabled: bool) -> void:
 	_blur_enabled = enabled
+	if _blur_layer != null:
+		_blur_layer.visible = enabled
+	if _blur_rect != null:
+		_blur_rect.visible = enabled
 	if not enabled:
 		_smooth_blur_dir = Vector2.ZERO
 		_smooth_radial = 0.0
@@ -39,6 +43,7 @@ func setup(parent_3d: Node3D) -> void:
 	_blur_layer = CanvasLayer.new()
 	_blur_layer.name = "PostProcessFXLayer"
 	_blur_layer.layer = 0
+	_blur_layer.visible = _blur_enabled
 	add_child(_blur_layer)
 
 	_blur_mat = ShaderMaterial.new()
@@ -48,6 +53,7 @@ func setup(parent_3d: Node3D) -> void:
 	_blur_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_blur_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_blur_rect.material = _blur_mat
+	_blur_rect.visible = _blur_enabled
 	_blur_layer.add_child(_blur_rect)
 
 	# 3D monsoon rain streaks following active camera

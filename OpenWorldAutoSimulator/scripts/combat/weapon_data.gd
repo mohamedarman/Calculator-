@@ -49,6 +49,40 @@ const LIST: Array[Dictionary] = [
 		"auto": true,
 		"color": Color(1.0, 0.46, 0.20, 1.0),
 		"sfx": "arc_fire",
-		"unlocked_default": false, # Unlockable via glowing world pickup near Bus Stand
+		"unlocked_default": false, # Unlockable via glowing pickup OR Marudham Armory
+	},
+	{
+		"id": "sonic_shotgun",
+		"slot": 4,
+		"name": "Sonic Shotgun",
+		"kind": "ranged",
+		"pellets": 6,
+		"spread": 0.068,
+		"damage": 16.0,
+		"fire_rate": 0.68,
+		"range": 28.0,
+		"mag_size": 8,
+		"start_reserve": 32,
+		"reload_time": 1.65,
+		"auto": false,
+		"color": Color(0.98, 0.78, 0.24, 1.0),
+		"sfx": "shotgun_fire",
+		"unlocked_default": false, # Buy at Marudham Armory
+	},
+	{
+		"id": "plasma_carbine",
+		"slot": 5,
+		"name": "Plasma Carbine",
+		"kind": "ranged",
+		"damage": 38.0,
+		"fire_rate": 0.16,
+		"range": 96.0,
+		"mag_size": 24,
+		"start_reserve": 96,
+		"reload_time": 1.45,
+		"auto": true,
+		"color": Color(0.76, 0.36, 1.0, 1.0),
+		"sfx": "plasma_fire",
+		"unlocked_default": false, # Buy at Marudham Armory
 	},
 ]

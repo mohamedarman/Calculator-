@@ -34,16 +34,29 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 
+var _last_draw_pos: Vector3 = Vector3(99999.0, 0.0, 99999.0)
+var _last_draw_yaw: float = 99999.0
+var _last_draw_msec: int = 0
+
+
 func update_player(world_pos: Vector3, yaw_rad: float) -> void:
 	_player_pos = world_pos
 	_player_yaw_rad = yaw_rad
-	queue_redraw()
+	var now: int = Time.get_ticks_msec()
+	var moved: bool = world_pos.distance_squared_to(_last_draw_pos) > 0.12
+	var turned: bool = absf(yaw_rad - _last_draw_yaw) > 0.03
+	if moved or turned or (now - _last_draw_msec) >= 140:
+		_last_draw_pos = world_pos
+		_last_draw_yaw = yaw_rad
+		_last_draw_msec = now
+		queue_redraw()
 
 
 func update_overlay(has_target: bool, target_pos: Vector3, traffic_pos: Array[Vector3]) -> void:
 	_has_target = has_target
 	_target_pos = target_pos
 	_traffic_positions = traffic_pos
+	queue_redraw()
 
 
 func _to_map(wx: float, wz: float, center: Vector2, radius: float) -> Vector2:

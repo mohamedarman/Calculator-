@@ -30,6 +30,8 @@ var _vehicles_cb: Callable = Callable()
 var _lut_cache: Dictionary = {}
 var _sky_hdri: Texture2D = null
 var _map_open: bool = false
+var _planar_paused: bool = false
+var _inside_interior: bool = false
 
 
 func setup(world_node: Node3D, parent_3d: Node3D, vehicles_cb: Callable = Callable()) -> void:
@@ -101,7 +103,29 @@ func set_atmosphere(a: int) -> void:
 func set_map_open(is_open: bool) -> void:
 	_map_open = is_open
 	if _world_env != null and _world_env.environment != null:
-		_world_env.environment.fog_enabled = not is_open
+		_world_env.environment.fog_enabled = (not is_open) and (not _inside_interior)
+
+
+func set_interior_mode(inside: bool) -> void:
+	_inside_interior = inside
+	set_planar_paused(inside)
+	if _world_env != null and _world_env.environment != null:
+		_world_env.environment.fog_enabled = (not inside) and (not _map_open)
+		_world_env.environment.ambient_light_energy = 0.22 if inside else _day_ambient_energy()
+
+
+func _day_ambient_energy() -> float:
+	match current_atmosphere:
+		Atmosphere.SUNSET: return 0.26
+		Atmosphere.NIGHT: return 0.46
+		Atmosphere.RAINY: return 0.38
+		_: return 0.36
+
+
+func set_planar_paused(paused: bool) -> void:
+	_planar_paused = paused
+	if _planar != null and _planar.has_method("set_paused"):
+		_planar.call("set_paused", paused)
 
 
 func get_summary() -> String:
@@ -112,51 +136,54 @@ func apply_all() -> void:
 	if _world_env == null or _sun == null:
 		return
 
-	# Quality tier parameters
+	var is_web: bool = OS.has_feature("web")
+
+	# Quality tier parameters — tighter shadow_dist increases shadow sharpness near the player
+	# while cutting distant casters for huge mobile/WebGL2 FPS wins.
 	var shadow_size: int = 2048
-	var shadow_dist: float = 160.0
-	var shadow_blur: float = 1.6
-	var msaa: Viewport.MSAA = Viewport.MSAA_2X
+	var shadow_dist: float = 125.0
+	var shadow_blur: float = 1.4
+	var msaa: Viewport.MSAA = Viewport.MSAA_DISABLED
 	var refl_on: bool = true
-	var refl_res: int = 512
+	var refl_res: int = 320
 	var refl_str: float = 0.72
-	var refl_skip: int = 1
+	var refl_skip: int = 2
 	var inst_density: float = 1.0
 	var bloom_on: bool = true
 	var bloom_scale: float = 1.0
 	var blur_scale: float = 0.85
-	var rain_count: int = 520
+	var rain_count: int = 420
 	var max_lights: int = 8
 	var ssao_on: bool = false
 	var vol_fog_on: bool = false
 
 	match current_quality:
 		Quality.LOW:
-			shadow_size = 1024; shadow_dist = 80.0; shadow_blur = 0.8
+			shadow_size = 1024; shadow_dist = 70.0; shadow_blur = 0.8
 			msaa = Viewport.MSAA_DISABLED
-			refl_on = false; refl_res = 256; refl_str = 0.0; refl_skip = 3
-			inst_density = 0.40; bloom_on = false; bloom_scale = 0.0
+			refl_on = false; refl_res = 128; refl_str = 0.0; refl_skip = 3
+			inst_density = 0.45; bloom_on = false; bloom_scale = 0.0
 			blur_scale = 0.0; rain_count = 0; max_lights = 2
 		Quality.MEDIUM:
-			shadow_size = 2048; shadow_dist = 135.0; shadow_blur = 1.2
-			msaa = Viewport.MSAA_2X
-			refl_on = true; refl_res = 256; refl_str = 0.56; refl_skip = 2
-			inst_density = 0.70; bloom_on = true; bloom_scale = 0.72
-			blur_scale = 0.45; rain_count = 240; max_lights = 4
+			shadow_size = 1024 if is_web else 2048; shadow_dist = 105.0; shadow_blur = 1.1
+			msaa = Viewport.MSAA_DISABLED
+			refl_on = true; refl_res = 256; refl_str = 0.56; refl_skip = 3
+			inst_density = 0.72; bloom_on = true; bloom_scale = 0.72
+			blur_scale = 0.45; rain_count = 200; max_lights = 4
 		Quality.HIGH:
-			shadow_size = 2048; shadow_dist = 180.0; shadow_blur = 1.7
-			msaa = Viewport.MSAA_2X
-			refl_on = true; refl_res = 512; refl_str = 0.85; refl_skip = 1
+			shadow_size = 2048; shadow_dist = 125.0; shadow_blur = 1.4
+			msaa = Viewport.MSAA_DISABLED if is_web else Viewport.MSAA_2X
+			refl_on = true; refl_res = 320; refl_str = 0.76; refl_skip = 2
 			inst_density = 1.0; bloom_on = true; bloom_scale = 1.0
-			blur_scale = 0.85; rain_count = 640; max_lights = 12
-			ssao_on = true
+			blur_scale = 0.85; rain_count = 480; max_lights = 8
+			ssao_on = not is_web
 		Quality.ULTRA:
-			shadow_size = 4096; shadow_dist = 240.0; shadow_blur = 2.2
-			msaa = Viewport.MSAA_4X
-			refl_on = true; refl_res = 768; refl_str = 0.86; refl_skip = 1
-			inst_density = 1.35; bloom_on = true; bloom_scale = 1.15
-			blur_scale = 1.10; rain_count = 900; max_lights = 12
-			ssao_on = true; vol_fog_on = true
+			shadow_size = 2048 if is_web else 4096; shadow_dist = 160.0; shadow_blur = 1.8
+			msaa = Viewport.MSAA_2X if is_web else Viewport.MSAA_4X
+			refl_on = true; refl_res = 384; refl_str = 0.84; refl_skip = 2
+			inst_density = 1.25; bloom_on = true; bloom_scale = 1.15
+			blur_scale = 1.0; rain_count = 720; max_lights = 12
+			ssao_on = not is_web; vol_fog_on = not is_web
 
 	# Viewport MSAA & directional shadow atlas (safe on all renderers)
 	var vp: Viewport = get_viewport()

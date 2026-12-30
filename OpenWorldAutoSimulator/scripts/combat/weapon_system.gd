@@ -19,10 +19,10 @@ var _camera: Camera3D = null
 var _hand_mount: Node3D = null
 var _weapon_meshes: Dictionary = {}
 
-var _unlocked: Array[bool] = [true, true, false]
-var _mag: Array[int] = [0, 12, 28]
-var _reserve: Array[int] = [0, 60, 112]
-var _active_slot: int = 1 # Start ready with Dart Pistol (slot 2) or player can press 1/2/3!
+var _unlocked: Array[bool] = [true, true, false, false, false]
+var _mag: Array[int] = [0, 12, 28, 8, 24]
+var _reserve: Array[int] = [0, 60, 112, 32, 96]
+var _active_slot: int = 1 # Start ready with Dart Pistol (slot 2) or player can press 1..5!
 
 var _controls_enabled: bool = true
 var _paused: bool = false
@@ -75,6 +75,8 @@ func _attach_hand_weapons() -> void:
 	_weapon_meshes["wrench"] = _build_wrench_mesh()
 	_weapon_meshes["dart_pistol"] = _build_pistol_mesh()
 	_weapon_meshes["arc_repeater"] = _build_repeater_mesh()
+	_weapon_meshes["sonic_shotgun"] = _build_shotgun_mesh()
+	_weapon_meshes["plasma_carbine"] = _build_plasma_mesh()
 	for k: String in _weapon_meshes.keys():
 		var m: Node3D = _weapon_meshes[k] as Node3D
 		_hand_mount.add_child(m)
@@ -178,7 +180,7 @@ func select_slot(slot_1based: int) -> bool:
 	if idx < 0 or idx >= WeaponData.LIST.size():
 		return false
 	if not _unlocked[idx]:
-		notice.emit("%s locked — grab pickup crate near Bus Stand!" % str(WeaponData.LIST[idx]["name"]))
+		notice.emit("%s locked — buy at Marudham Armory near Bus Stand!" % str(WeaponData.LIST[idx]["name"]))
 		return false
 	if idx != _active_slot:
 		_active_slot = idx
@@ -221,6 +223,52 @@ func add_ammo(amount_pistol: int, amount_repeater: int) -> void:
 	_reserve[2] += amount_repeater
 	ProceduralAudio.play_one_shot(self, "pickup", -5.0, 1.15)
 	notice.emit("+%d Dart / +%d Arc Ammo" % [amount_pistol, amount_repeater])
+	_emit_state()
+
+
+func is_unlocked(weapon_id: String) -> bool:
+	for i: int in range(WeaponData.LIST.size()):
+		if str(WeaponData.LIST[i]["id"]) == weapon_id:
+			return _unlocked[i]
+	return false
+
+
+func equip_by_id(weapon_id: String) -> bool:
+	for i: int in range(WeaponData.LIST.size()):
+		if str(WeaponData.LIST[i]["id"]) == weapon_id:
+			return select_slot(i + 1)
+	return false
+
+
+func add_ammo_for(weapon_id: String, amount: int) -> bool:
+	for i: int in range(WeaponData.LIST.size()):
+		if str(WeaponData.LIST[i]["id"]) == weapon_id:
+			if int(WeaponData.LIST[i]["mag_size"]) <= 0:
+				return false
+			_reserve[i] += amount
+			ProceduralAudio.play_one_shot(self, "pickup", -5.0, 1.15)
+			notice.emit("+%d %s Ammo" % [amount, str(WeaponData.LIST[i]["name"])])
+			_emit_state()
+			return true
+	return false
+
+
+func get_unlocked_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for i: int in range(WeaponData.LIST.size()):
+		if _unlocked[i]:
+			ids.append(str(WeaponData.LIST[i]["id"]))
+	return ids
+
+
+func restore_unlocked(ids: Array) -> void:
+	for id_v: Variant in ids:
+		var wid: String = str(id_v)
+		for i: int in range(WeaponData.LIST.size()):
+			if str(WeaponData.LIST[i]["id"]) == wid:
+				_unlocked[i] = true
+				break
+	_refresh_weapon_visual()
 	_emit_state()
 
 
@@ -308,8 +356,10 @@ func try_fire(just_pressed: bool = true) -> bool:
 func _perform_ranged_shot(wd: Dictionary) -> void:
 	var dmg: float = float(wd["damage"])
 	var rng: float = float(wd["range"])
+	var pellets: int = int(wd.get("pellets", 1))
+	var spread: float = float(wd.get("spread", 0.0))
 	var col_tint: Color = wd["color"] as Color
-	_recoil_kick = 1.0
+	_recoil_kick = 1.45 if pellets > 1 else 1.0
 	ProceduralAudio.play_one_shot(self, str(wd["sfx"]), -4.0, randf_range(0.94, 1.08))
 
 	var start_pos: Vector3 = _player.global_position + Vector3(0.0, 1.05, 0.0)
@@ -317,14 +367,27 @@ func _perform_ranged_shot(wd: Dictionary) -> void:
 		start_pos = _hand_mount.global_position + Vector3(0.0, 0.06, 0.0)
 	_spawn_muzzle_flash(start_pos, col_tint)
 
-	var hit: Dictionary = _raycast_center(rng)
-	var end_pos: Vector3 = start_pos + (-_camera.global_transform.basis.z * rng if _camera != null else Vector3.FORWARD * rng)
-	if not hit.is_empty():
-		end_pos = hit["position"] as Vector3
-		var hit_normal: Vector3 = hit.get("normal", Vector3.UP) as Vector3
-		_spawn_impact_sparks(end_pos, hit_normal, col_tint)
-		_apply_damage_to_collider(hit.get("collider"), dmg, end_pos, (-_camera.global_transform.basis.z if _camera != null else Vector3.FORWARD))
-	_spawn_tracer(start_pos, end_pos, col_tint)
+	var base_from: Vector3 = start_pos
+	var base_dir: Vector3 = -_camera.global_transform.basis.z if _camera != null else Vector3.FORWARD
+	if _camera != null and _camera.is_inside_tree():
+		var vp_size: Vector2 = _camera.get_viewport().get_visible_rect().size
+		base_from = _camera.project_ray_origin(vp_size * 0.5)
+		base_dir = _camera.project_ray_normal(vp_size * 0.5)
+	var right_v: Vector3 = _camera.global_transform.basis.x if _camera != null else Vector3.RIGHT
+	var up_v: Vector3 = _camera.global_transform.basis.y if _camera != null else Vector3.UP
+
+	for _p: int in range(pellets):
+		var dir: Vector3 = base_dir
+		if spread > 0.0:
+			dir = (base_dir + right_v * randf_range(-spread, spread) + up_v * randf_range(-spread, spread)).normalized()
+		var hit: Dictionary = _raycast_from(base_from, dir, rng)
+		var end_pos: Vector3 = base_from + dir * rng
+		if not hit.is_empty():
+			end_pos = hit["position"] as Vector3
+			var hit_normal: Vector3 = hit.get("normal", Vector3.UP) as Vector3
+			_spawn_impact_sparks(end_pos, hit_normal, col_tint)
+			_apply_damage_to_collider(hit.get("collider"), dmg, end_pos, dir)
+		_spawn_tracer(start_pos, end_pos, col_tint)
 
 
 func _perform_melee_swing(wd: Dictionary) -> void:
@@ -493,9 +556,52 @@ func _build_repeater_mesh() -> Node3D:
 	return r
 
 
+func _build_shotgun_mesh() -> Node3D:
+	var r: Node3D = Node3D.new()
+	var m_body: StandardMaterial3D = StandardMaterial3D.new()
+	m_body.albedo_color = Color(0.18, 0.16, 0.14, 1.0); m_body.metallic = 0.65; m_body.roughness = 0.38
+	var m_gold: StandardMaterial3D = StandardMaterial3D.new()
+	m_gold.albedo_color = Color(0.98, 0.78, 0.24, 1.0); m_gold.emission_enabled = true; m_gold.emission = Color(0.98, 0.74, 0.18, 1.0); m_gold.emission_energy_multiplier = 3.0
+	var body: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new(); bm.size = Vector3(0.14, 0.14, 0.62); bm.material = m_body
+	body.mesh = bm; body.position = Vector3(0.0, 0.04, -0.24)
+	r.add_child(body)
+	var b1: MeshInstance3D = MeshInstance3D.new()
+	var cm: CylinderMesh = CylinderMesh.new(); cm.top_radius = 0.042; cm.bottom_radius = 0.046; cm.height = 0.42; cm.material = m_gold
+	b1.mesh = cm; b1.rotation_degrees.x = 90.0; b1.position = Vector3(-0.04, 0.06, -0.58)
+	r.add_child(b1)
+	var b2: MeshInstance3D = MeshInstance3D.new()
+	b2.mesh = cm; b2.rotation_degrees.x = 90.0; b2.position = Vector3(0.04, 0.06, -0.58)
+	r.add_child(b2)
+	return r
+
+
+func _build_plasma_mesh() -> Node3D:
+	var r: Node3D = Node3D.new()
+	var m_body: StandardMaterial3D = StandardMaterial3D.new()
+	m_body.albedo_color = Color(0.14, 0.12, 0.22, 1.0); m_body.metallic = 0.78; m_body.roughness = 0.26
+	var m_core: StandardMaterial3D = StandardMaterial3D.new()
+	m_core.albedo_color = Color(0.76, 0.36, 1.0, 1.0); m_core.emission_enabled = true; m_core.emission = Color(0.74, 0.28, 1.0, 1.0); m_core.emission_energy_multiplier = 4.0
+	var body: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new(); bm.size = Vector3(0.12, 0.15, 0.76); bm.material = m_body
+	body.mesh = bm; body.position = Vector3(0.0, 0.04, -0.30)
+	r.add_child(body)
+	var coil: MeshInstance3D = MeshInstance3D.new()
+	var cm: BoxMesh = BoxMesh.new(); cm.size = Vector3(0.14, 0.05, 0.44); cm.material = m_core
+	coil.mesh = cm; coil.position = Vector3(0.0, 0.06, -0.46)
+	r.add_child(coil)
+	return r
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# Block all touch-to-mouse emulation so touching joystick/look/HUD never fires the gun.
 	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventKey:
+		var ke: InputEventKey = event as InputEventKey
+		if ke.pressed and not ke.echo and _controls_enabled and not _paused and not _in_temple_zone:
+			if ke.keycode == KEY_4: select_slot(4)
+			elif ke.keycode == KEY_5: select_slot(5)
 		return
 	if not (event is InputEventMouseButton):
 		return

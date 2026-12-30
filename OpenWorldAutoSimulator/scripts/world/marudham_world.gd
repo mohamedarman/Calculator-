@@ -43,6 +43,7 @@ var _emissive: EmissiveLightsManager = null
 
 # Stats exposed for verification script
 var _placed_building_pts: Array[Vector2] = []
+var enterable_spots: Array[Dictionary] = []
 var generated_house_count: int = 0
 var generated_palm_count: int = 0
 var generated_shade_count: int = 0
@@ -69,12 +70,17 @@ func get_spawn_yaw_deg() -> float:
 	return MarudhamMapData.SPAWN_YAW_DEG
 
 
+func get_enterable_spots() -> Array[Dictionary]:
+	return enterable_spots
+
+
 func get_stats() -> Dictionary:
 	return {
 		"houses": generated_house_count,
 		"palms": generated_palm_count,
 		"shade_trees": generated_shade_count,
 		"colliders": generated_collider_count,
+		"enterable_spots": enterable_spots.size(),
 		"instanced_grass": _instancing.grass_count if _instancing != null else 0,
 		"instanced_shrubs": _instancing.shrub_count if _instancing != null else 0,
 		"instanced_boulders": _instancing.rock_count if _instancing != null else 0,
@@ -141,18 +147,20 @@ func _init_materials() -> void:
 	_mat_road.albedo_color = Color(0.56, 0.56, 0.58, 1.0)
 	_mat_road.normal_enabled = true
 	_mat_road.normal_texture = load("res://textures/pbr/asphalt_02_nor_1k.jpg") as Texture2D
-	_mat_road.normal_scale = 0.85
+	_mat_road.normal_scale = 0.92
 	_mat_road.roughness_texture = load("res://textures/pbr/asphalt_02_rough_1k.jpg") as Texture2D
 	_mat_road.roughness = 0.72
 	_mat_road.metallic = 0.08
 	_mat_road.uv1_scale = Vector3(1.2, 6.0, 1.0)
+	_mat_road.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	_mat_road_flat = StandardMaterial3D.new()
 	_mat_road_flat.albedo_texture = load("res://textures/pbr/asphalt_02_diff_1k.jpg") as Texture2D
 	_mat_road_flat.albedo_color = Color(0.62, 0.62, 0.64, 1.0)
 	_mat_road_flat.roughness = 0.78
+	_mat_road_flat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
-	var asp_proc: Dictionary = ProceduralTextures.make_asphalt_set(256)
+	var asp_proc: Dictionary = ProceduralTextures.make_asphalt_set(512)
 	_mat_road_shader = ShaderMaterial.new()
 	_mat_road_shader.shader = load("res://materials/world_road.gdshader") as Shader
 	var road_diff: Texture2D = load("res://textures/pbr/asphalt_02_diff_1k.jpg") as Texture2D
@@ -169,6 +177,7 @@ func _init_materials() -> void:
 	_mat_ground.albedo_color = Color(0.84, 0.80, 0.68, 1.0)
 	_mat_ground.roughness = 0.96
 	_mat_ground.uv1_scale = Vector3(48.0, 48.0, 1.0)
+	_mat_ground.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	_mat_paddy_mm = _flat_mat(Color.WHITE, 0.95)
 	_mat_paddy_mm.vertex_color_use_as_albedo = true
@@ -178,36 +187,41 @@ func _init_materials() -> void:
 	_mat_sidewalk.albedo_color = Color(0.84, 0.80, 0.74, 1.0)
 	_mat_sidewalk.normal_enabled = true
 	_mat_sidewalk.normal_texture = load("res://textures/pbr/concrete_pavers_02_nor_1k.jpg") as Texture2D
-	_mat_sidewalk.normal_scale = 0.65
+	_mat_sidewalk.normal_scale = 0.72
 	_mat_sidewalk.roughness = 0.88
 	_mat_sidewalk.uv1_scale = Vector3(1.6, 18.0, 1.0)
+	_mat_sidewalk.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	_mat_stone = StandardMaterial3D.new()
 	_mat_stone.albedo_texture = _load_tex("tex_temple_stone.png")
 	_mat_stone.normal_enabled = true
 	_mat_stone.normal_texture = _load_tex("tex_temple_normal.png")
-	_mat_stone.normal_scale = 1.0
+	_mat_stone.normal_scale = 1.08
 	_mat_stone.roughness = 0.88
 	_mat_stone.uv1_scale = Vector3(1.5, 1.5, 1.0)
+	_mat_stone.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	_mat_tile_roof = StandardMaterial3D.new()
 	_mat_tile_roof.albedo_texture = _load_tex("tex_mangalore_tile.png")
 	_mat_tile_roof.normal_enabled = true
 	_mat_tile_roof.normal_texture = _load_tex("tex_mangalore_normal.png")
-	_mat_tile_roof.normal_scale = 1.15
+	_mat_tile_roof.normal_scale = 1.2
 	_mat_tile_roof.roughness = 0.82
 	_mat_tile_roof.uv1_scale = Vector3(3.0, 2.0, 1.0)
+	_mat_tile_roof.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	_mat_tile_mm = StandardMaterial3D.new()
 	_mat_tile_mm.albedo_texture = _load_tex("tex_mangalore_tile.png")
 	_mat_tile_mm.roughness = 0.86
 	_mat_tile_mm.vertex_color_use_as_albedo = true
 	_mat_tile_mm.uv1_scale = Vector3(2.0, 1.5, 1.0)
+	_mat_tile_mm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	_mat_wall_mm = StandardMaterial3D.new()
 	_mat_wall_mm.albedo_texture = _load_tex("tex_wall_plaster.png")
 	_mat_wall_mm.roughness = 0.91
 	_mat_wall_mm.vertex_color_use_as_albedo = true
+	_mat_wall_mm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	_mat_flat_roof_mm = _flat_mat(Color.WHITE, 0.90)
 	_mat_flat_roof_mm.vertex_color_use_as_albedo = true
@@ -220,6 +234,7 @@ func _init_materials() -> void:
 	_mat_awning.roughness = 0.55
 	_mat_awning.metallic = 0.25
 	_mat_awning.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mat_awning.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	_mat_wood = _flat_mat(Color(0.28, 0.16, 0.09, 1.0), 0.78)
 	_mat_dark = _flat_mat(Color(0.09, 0.08, 0.08, 1.0), 0.92)
@@ -246,9 +261,10 @@ func _plaster_mat(col: Color) -> StandardMaterial3D:
 	m.albedo_texture = _load_tex("tex_wall_plaster.png")
 	m.normal_enabled = true
 	m.normal_texture = _load_tex("tex_wall_normal.png")
-	m.normal_scale = 0.55
+	m.normal_scale = 0.60
 	m.roughness = 0.9
 	m.uv1_scale = Vector3(1.5, 1.5, 1.0)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_mat_plaster_cache[key] = m
 	return m
 
@@ -382,28 +398,69 @@ func _build_whole_town() -> void:
 
 	# 6. Real CC0 3D Hero Street buildings (east & west — clear of main road x=[-5..+5] and Temple Lane z=[-18..-10])
 	_spawn_glb_prop(world_root, "res://models/indian_shop_row.glb", Vector3(14.5, 0.0, -28.0), -90.0, Vector3.ONE, Vector3(14.0, 8.0, 7.0), Vector3(0.0, 4.0, 0.0))
+	_register_enterable_spot("hero_gun_shop", "Marudham Armory", "gun_shop", Vector3(10.1, 0.0, -28.0), Vector3(8.5, 0.12, -28.0), 90.0)
+	_build_shop_sign_and_mat(world_root, Vector3(10.7, 0.0, -28.0), -90.0, "MARUDHAM ARMORY", "WEAPONS & AMMO", Color(0.86, 0.18, 0.16, 1.0), Color(1.0, 0.84, 0.34, 1.0))
+
 	_spawn_glb_prop(world_root, "res://models/indian_kirana.glb", Vector3(13.0, 0.0, -44.0), -90.0, Vector3.ONE, Vector3(5.0, 4.5, 4.5), Vector3(0.0, 2.25, 0.0))
+	_register_enterable_spot("hero_kirana", "Sri Murugan Tea & Snacks", "food_shop", Vector3(9.8, 0.0, -44.0), Vector3(8.2, 0.12, -44.0), 90.0)
+	_build_shop_sign_and_mat(world_root, Vector3(10.4, 0.0, -44.0), -90.0, "TEA & SNACKS", "HOT FOOD · OPEN", Color(0.14, 0.44, 0.24, 1.0), Color(1.0, 0.90, 0.56, 1.0))
+
 	_spawn_glb_prop(world_root, "res://models/indian_shop_row.glb", Vector3(14.5, 0.0, 32.0), -90.0, Vector3.ONE, Vector3(14.0, 8.0, 7.0), Vector3(0.0, 4.0, 0.0))
+	_register_enterable_spot("hero_food_shop", "Annapoorna Mess & Chai", "food_shop", Vector3(10.1, 0.0, 32.0), Vector3(8.5, 0.12, 32.0), 90.0)
+	_build_shop_sign_and_mat(world_root, Vector3(10.7, 0.0, 32.0), -90.0, "ANNAPOORNA MESS", "DOSA · IDLI · BIRYANI", Color(0.76, 0.36, 0.08, 1.0), Color(1.0, 0.92, 0.64, 1.0))
+
 	_spawn_glb_prop(world_root, "res://models/indian_house.glb", Vector3(15.5, 0.0, 47.0), -90.0, Vector3.ONE, Vector3(9.0, 9.0, 8.5), Vector3(0.0, 4.5, 0.0))
+	_register_enterable_spot("hero_house_e1", "East Main House", "house", Vector3(10.2, 0.0, 47.0), Vector3(8.6, 0.12, 47.0), 90.0)
+	_build_door_mat(world_root, Vector3(10.5, 0.03, 47.0), -90.0, Color(0.68, 0.44, 0.18, 1.0))
 
 	_spawn_glb_prop(world_root, "res://models/indian_house.glb", Vector3(-14.5, 0.0, -29.0), 90.0, Vector3.ONE, Vector3(9.0, 9.0, 8.5), Vector3(0.0, 4.5, 0.0))
+	_register_enterable_spot("hero_house_w1", "Temple Lane House", "house", Vector3(-9.4, 0.0, -29.0), Vector3(-7.8, 0.12, -29.0), -90.0)
+	_build_door_mat(world_root, Vector3(-9.8, 0.03, -29.0), 90.0, Color(0.68, 0.44, 0.18, 1.0))
+
 	_spawn_glb_prop(world_root, "res://models/indian_village_house.glb", Vector3(-14.5, 0.0, -43.5), 90.0, Vector3.ONE, Vector3(8.5, 5.5, 7.5), Vector3(0.0, 2.75, 0.0))
+	_register_enterable_spot("hero_house_w2", "North West Home", "house", Vector3(-9.8, 0.0, -43.5), Vector3(-8.2, 0.12, -43.5), -90.0)
+	_build_door_mat(world_root, Vector3(-10.1, 0.03, -43.5), 90.0, Color(0.68, 0.44, 0.18, 1.0))
+
 	_spawn_glb_prop(world_root, "res://models/indian_house.glb", Vector3(-14.5, 0.0, -1.0), 90.0, Vector3.ONE, Vector3(9.0, 9.0, 8.5), Vector3(0.0, 4.5, 0.0))
+	_register_enterable_spot("hero_house_w3", "Heritage Courtyard Home", "house", Vector3(-9.4, 0.0, -1.0), Vector3(-7.8, 0.12, -1.0), -90.0)
+	_build_door_mat(world_root, Vector3(-9.8, 0.03, -1.0), 90.0, Color(0.68, 0.44, 0.18, 1.0))
+
 	_spawn_glb_prop(world_root, "res://models/indian_shop_row.glb", Vector3(-14.0, 0.0, 15.0), 90.0, Vector3.ONE, Vector3(14.0, 8.0, 7.0), Vector3(0.0, 4.0, 0.0))
+	_register_enterable_spot("hero_general_shop", "Kaveri Mart", "general_shop", Vector3(-9.6, 0.0, 15.0), Vector3(-8.0, 0.12, 15.0), -90.0)
+	_build_shop_sign_and_mat(world_root, Vector3(-10.2, 0.0, 15.0), 90.0, "KAVERI MART", "GROCERY · KITS · DRINKS", Color(0.10, 0.36, 0.62, 1.0), Color(0.76, 0.96, 1.0, 1.0))
+
 	_spawn_glb_prop(world_root, "res://models/indian_village_house.glb", Vector3(-14.5, 0.0, 31.0), 90.0, Vector3.ONE, Vector3(8.5, 5.5, 7.5), Vector3(0.0, 2.75, 0.0))
+	_register_enterable_spot("hero_house_w4", "Tile Roof Residence", "house", Vector3(-9.8, 0.0, 31.0), Vector3(-8.2, 0.12, 31.0), -90.0)
+	_build_door_mat(world_root, Vector3(-10.1, 0.03, 31.0), 90.0, Color(0.68, 0.44, 0.18, 1.0))
+
 	_spawn_glb_prop(world_root, "res://models/indian_house.glb", Vector3(-14.5, 0.0, 44.0), 90.0, Vector3.ONE, Vector3(9.0, 9.0, 8.5), Vector3(0.0, 4.5, 0.0))
+	_register_enterable_spot("hero_house_w5", "South Corner House", "house", Vector3(-9.4, 0.0, 44.0), Vector3(-7.8, 0.12, 44.0), -90.0)
+	_build_door_mat(world_root, Vector3(-9.8, 0.03, 44.0), 90.0, Color(0.68, 0.44, 0.18, 1.0))
 
 	# 7. Highway crisp lane markings, black-and-white curbs, streetlights & traffic signals
 	_build_highway_details(world_root)
 
 	# 8. Detailed custom South Indian civic & commercial landmarks (Categories 8–12 & 15)
 	CivicLandmarks.build_marudham_lodge(world_root, Vector3(162.0, 0.0, 18.0), _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"), _load_tex("sign_lodge.png"))
+	_register_enterable_spot("lm_lodge", "Marudham Lodge", "house", Vector3(148.0, 0.0, 18.0), Vector3(145.5, 0.12, 18.0), 90.0)
+
 	CivicLandmarks.build_delta_diner(world_root, Vector3(-145.0, 0.0, -328.0), _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"), _load_tex("tex_mangalore_tile.png"), _load_tex("tex_mangalore_normal.png"), _load_tex("sign_diner.png"))
+	_register_enterable_spot("lm_diner", "Delta Diner", "food_shop", Vector3(-145.0, 0.0, -310.0), Vector3(-145.0, 0.12, -307.0), 0.0)
+
 	CivicLandmarks.build_petrol_bunk(world_root, Vector3(23.0, 0.0, -88.0), -90.0, _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"))
+	_register_enterable_spot("lm_petrol", "Petrol Mart", "general_shop", Vector3(10.0, 0.0, -88.0), Vector3(7.5, 0.12, -88.0), 90.0)
+
 	CivicLandmarks.build_hospital(world_root, Vector3(-29.0, 0.0, -152.0), 90.0, _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"))
+	_register_enterable_spot("lm_hospital", "Marudham Medicals", "general_shop", Vector3(-12.0, 0.0, -152.0), Vector3(-9.5, 0.12, -152.0), -90.0)
+
 	CivicLandmarks.build_police_station(world_root, Vector3(105.0, 0.0, 27.0), 0.0, _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"))
+	_register_enterable_spot("lm_police", "Town Armory Annex", "gun_shop", Vector3(105.0, 0.0, 40.0), Vector3(105.0, 0.12, 43.0), 0.0)
+
 	CivicLandmarks.build_school(world_root, Vector3(105.0, 0.0, -153.0), 0.0, _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"), _load_tex("tex_mangalore_tile.png"), _load_tex("tex_mangalore_normal.png"))
+	_register_enterable_spot("lm_school", "School Quarters", "house", Vector3(105.0, 0.0, -133.0), Vector3(105.0, 0.12, -130.0), 0.0)
+
 	CivicLandmarks.build_garage(world_root, Vector3(105.0, 0.0, 83.0), 180.0, _load_tex("tex_wall_plaster.png"), _load_tex("tex_wall_normal.png"))
+	_register_enterable_spot("lm_garage", "Auto Garage Store", "general_shop", Vector3(105.0, 0.0, 69.0), Vector3(105.0, 0.12, 66.0), 180.0)
 
 	# 9. Batched whole-town 7-archetype Tamil Nadu & Indian buildings (LOD0/LOD1 MultiMesh, ZERO box houses!)
 	_build_batched_town_houses(world_root)
@@ -824,6 +881,33 @@ func _build_batched_town_houses(parent: Node3D) -> void:
 
 			# Solid physics collider matching building main body footprint
 			_add_batch_col_box(Vector3(fp.x * scl_xz * 0.92, fp.y * scl_y, fp.z * scl_xz * 0.92), Vector3(px, fp.y * scl_y * 0.5, pz), yaw_deg)
+
+			# Make every single house & shop in Marudham enterable via its road-facing front door!
+			var front_dir: Vector3 = (rot_b * Vector3(0.0, 0.0, 1.0)).normalized()
+			var half_d: float = fp.z * scl_xz * 0.46
+			var door_pos: Vector3 = Vector3(px, 0.0, pz) + front_dir * (half_d + 0.55)
+			var exit_pos: Vector3 = Vector3(px, 0.12, pz) + front_dir * (half_d + 1.95)
+			var b_kind: String = "house"
+			var b_name: String = "Marudham Residence"
+			if nm == "shop_row":
+				if generated_house_count % 2 == 0:
+					b_kind = "food_shop"
+					b_name = "Local Tea & Tiffin Shop"
+				else:
+					b_kind = "general_shop"
+					b_name = "Neighbourhood Provision Store"
+			elif nm == "apartment_block":
+				b_name = "Delta Apartments"
+			elif nm == "luxury_villa":
+				b_name = "Heritage Villa"
+			elif nm == "village_tile":
+				b_name = "Tile-Roof Home"
+			elif nm == "modern_2f":
+				b_name = "Modern 2-Floor House"
+			elif nm == "three_floor_stairs":
+				b_name = "Town Terrace Home"
+			_register_enterable_spot("bldg_%d" % generated_house_count, b_name, b_kind, door_pos, exit_pos, yaw_deg)
+
 			generated_house_count += 1
 		gx += 22.5
 
@@ -838,8 +922,8 @@ func _build_batched_town_houses(parent: Node3D) -> void:
 		for tf_v: Variant in (b["tfs"] as Array): tfs.append(tf_v as Transform3D)
 		for c_v: Variant in (b["cols"] as Array): cols.append(c_v as Color)
 		var pack: Dictionary = archetypes[nm] as Dictionary
-		_spawn_mm_multisurf(parent, "Arch_%s_Q%d_LOD0" % [nm, q_idx], pack["lod0"] as ArrayMesh, tfs, cols, true, 0.0, 260.0, q_center)
-		_spawn_mm_multisurf(parent, "Arch_%s_Q%d_LOD1" % [nm, q_idx], pack["lod1"] as ArrayMesh, tfs, cols, false, 260.0, 0.0, q_center)
+		_spawn_mm_multisurf(parent, "Arch_%s_Q%d_LOD0" % [nm, q_idx], pack["lod0"] as ArrayMesh, tfs, cols, true, 0.0, 160.0, q_center)
+		_spawn_mm_multisurf(parent, "Arch_%s_Q%d_LOD1" % [nm, q_idx], pack["lod1"] as ArrayMesh, tfs, cols, false, 160.0, 0.0, q_center)
 
 
 func _facing_nearest_road_yaw(p: Vector2) -> float:
@@ -1301,7 +1385,7 @@ func _build_highway_details(parent: Node3D) -> void:
 	var dash_mesh: BoxMesh = BoxMesh.new()
 	dash_mesh.size = Vector3(0.20, 0.022, 3.6)
 	dash_mesh.material = dash_mat
-	_spawn_mm(parent, "HighwayCenterDashes", dash_mesh, dash_tfs, false, 0.0, 260.0)
+	_spawn_mm(parent, "HighwayCenterDashes", dash_mesh, dash_tfs, false, 0.0, 180.0)
 
 	# 2. Black-and-white striped Indian roadside curb blocks seated flush along sidewalk edge (x=±4.92, top y=0.175)
 	var curb_w_tfs: Array[Transform3D] = []
@@ -1322,8 +1406,8 @@ func _build_highway_details(parent: Node3D) -> void:
 			curb_w_tfs.append(Transform3D(Basis.IDENTITY, Vector3(-4.92, 0.095, zc)))
 	var cb_w: BoxMesh = BoxMesh.new(); cb_w.size = Vector3(0.22, 0.16, 2.38); cb_w.material = _flat_mat(Color(0.88, 0.87, 0.84, 1.0), 0.85)
 	var cb_b: BoxMesh = BoxMesh.new(); cb_b.size = Vector3(0.22, 0.16, 2.38); cb_b.material = _flat_mat(Color(0.14, 0.14, 0.15, 1.0), 0.85)
-	_spawn_mm(parent, "CurbsWhite", cb_w, curb_w_tfs, false, 0.0, 180.0)
-	_spawn_mm(parent, "CurbsBlack", cb_b, curb_b_tfs, false, 0.0, 180.0)
+	_spawn_mm(parent, "CurbsWhite", cb_w, curb_w_tfs, false, 0.0, 120.0)
+	_spawn_mm(parent, "CurbsBlack", cb_b, curb_b_tfs, false, 0.0, 120.0)
 
 	# 3. Real CC0 double-arm streetlights along sidewalks (clear of drivable road x=[-5..+5])
 	for lz: float in [-46.0, -24.0, 2.0, 26.0, 48.0, 74.0]:
@@ -1367,4 +1451,113 @@ func _build_hero_glb_trees(parent: Node3D) -> void:
 		var bsc: float = 0.95 + float(i % 3) * 0.15
 		_spawn_glb_prop(parent, "res://models/banyan_tree.glb", bp, float(i * 77), Vector3(bsc, bsc, bsc))
 		_add_col_cyl(parent, 1.35 * bsc, 5.0, bp + Vector3(0.0, 2.5, 0.0))
+
+
+func _register_enterable_spot(id: String, display_name: String, kind: String, door_pos: Vector3, exit_pos: Vector3, exit_yaw_deg: float) -> void:
+	enterable_spots.append({
+		"id": id,
+		"name": display_name,
+		"kind": kind,
+		"door_pos": door_pos,
+		"exit_pos": exit_pos,
+		"exit_yaw": exit_yaw_deg,
+	})
+
+
+func _build_door_mat(parent: Node3D, pos: Vector3, yaw_deg: float, col: Color) -> void:
+	var mat: StandardMaterial3D = _flat_mat(col, 0.85)
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 0.35
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = Vector3(1.6, 0.04, 0.95)
+	bm.material = mat
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.mesh = bm
+	mi.position = pos
+	mi.rotation_degrees.y = yaw_deg
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 90.0
+	parent.add_child(mi)
+
+
+func _build_shop_sign_and_mat(parent: Node3D, pos: Vector3, yaw_deg: float, title: String, subtitle: String, bg_col: Color, accent_col: Color) -> void:
+	var holder: Node3D = Node3D.new()
+	holder.position = pos
+	holder.rotation_degrees.y = yaw_deg
+	parent.add_child(holder)
+
+	# Glowing fascia signboard facing outward (+Z in holder local space)
+	var board_mat: StandardMaterial3D = StandardMaterial3D.new()
+	board_mat.albedo_color = bg_col
+	board_mat.roughness = 0.38
+	board_mat.emission_enabled = true
+	board_mat.emission = bg_col
+	board_mat.emission_energy_multiplier = 0.55
+	var board_mesh: BoxMesh = BoxMesh.new()
+	board_mesh.size = Vector3(5.8, 1.18, 0.16)
+	board_mesh.material = board_mat
+	var board: MeshInstance3D = MeshInstance3D.new()
+	board.mesh = board_mesh
+	board.position = Vector3(0.0, 2.95, 0.0)
+	board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	board.visibility_range_end = 150.0
+	holder.add_child(board)
+
+	# Gold border trim frame
+	var trim_mat: StandardMaterial3D = StandardMaterial3D.new()
+	trim_mat.albedo_color = accent_col
+	trim_mat.emission_enabled = true
+	trim_mat.emission = accent_col
+	trim_mat.emission_energy_multiplier = 0.9
+	var trim_top: BoxMesh = BoxMesh.new()
+	trim_top.size = Vector3(6.0, 0.09, 0.20)
+	trim_top.material = trim_mat
+	for ty: float in [3.56, 2.34]:
+		var tm: MeshInstance3D = MeshInstance3D.new()
+		tm.mesh = trim_top
+		tm.position = Vector3(0.0, ty, 0.0)
+		tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tm.visibility_range_end = 150.0
+		holder.add_child(tm)
+
+	# Crisp Label3D title & subtitle facing the street
+	var l_title: Label3D = Label3D.new()
+	l_title.text = title
+	l_title.font_size = 54
+	l_title.pixel_size = 0.0085
+	l_title.modulate = accent_col
+	l_title.outline_modulate = Color(0.06, 0.06, 0.08, 1.0)
+	l_title.outline_size = 10
+	l_title.position = Vector3(0.0, 3.10, 0.11)
+	l_title.visibility_range_end = 140.0
+	holder.add_child(l_title)
+
+	var l_sub: Label3D = Label3D.new()
+	l_sub.text = subtitle
+	l_sub.font_size = 28
+	l_sub.pixel_size = 0.0075
+	l_sub.modulate = Color(1.0, 0.98, 0.92, 0.96)
+	l_sub.outline_modulate = Color(0.06, 0.06, 0.08, 1.0)
+	l_sub.outline_size = 6
+	l_sub.position = Vector3(0.0, 2.62, 0.11)
+	l_sub.visibility_range_end = 110.0
+	holder.add_child(l_sub)
+
+	# Glowing entrance doorway marker mat flush on sidewalk
+	var mat_col: Color = accent_col
+	var mat_mesh: BoxMesh = BoxMesh.new()
+	mat_mesh.size = Vector3(2.2, 0.04, 1.15)
+	var m_floor: StandardMaterial3D = _flat_mat(mat_col, 0.65)
+	m_floor.emission_enabled = true
+	m_floor.emission = mat_col
+	m_floor.emission_energy_multiplier = 0.55
+	mat_mesh.material = m_floor
+	var mi_mat: MeshInstance3D = MeshInstance3D.new()
+	mi_mat.mesh = mat_mesh
+	mi_mat.position = Vector3(0.0, 0.12, 0.72)
+	mi_mat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi_mat.visibility_range_end = 90.0
+	holder.add_child(mi_mat)
+
 

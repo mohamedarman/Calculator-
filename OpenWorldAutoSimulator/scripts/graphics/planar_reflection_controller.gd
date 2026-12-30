@@ -18,9 +18,17 @@ var _frame_counter: int = 0
 var _enabled: bool = true
 
 
+var _pond_rects: Array[Rect2] = []
+var _force_paused: bool = false
+var _water_nearby: bool = false
+
+
 func setup(plane_y: float, water_mats: Array[ShaderMaterial], water_meshes: Array[MeshInstance3D], env: Environment = null) -> void:
 	_plane_y = plane_y
 	_water_mats = water_mats
+	_pond_rects.clear()
+	for pd: Dictionary in MarudhamMapData.get_ponds():
+		_pond_rects.append(pd["rect"] as Rect2)
 
 	# Move water surfaces to layer 20 so main camera sees them while mirror camera skips them
 	for wmi: MeshInstance3D in water_meshes:
@@ -31,7 +39,7 @@ func setup(plane_y: float, water_mats: Array[ShaderMaterial], water_meshes: Arra
 	_vp.name = "PlanarReflectionViewport"
 	_vp.size = Vector2i(_resolution, _resolution)
 	_vp.own_world_3d = false
-	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_vp.transparent_bg = false
 	_vp.msaa_3d = Viewport.MSAA_DISABLED
 	add_child(_vp)
@@ -39,8 +47,8 @@ func setup(plane_y: float, water_mats: Array[ShaderMaterial], water_meshes: Arra
 	_cam = Camera3D.new()
 	_cam.name = "PlanarReflectionCamera"
 	_cam.cull_mask = 0xFFFFF & (~WATER_LAYER_BIT) & (~GROUND_LAYER_BIT)
-	_cam.near = 0.35
-	_cam.far = 650.0
+	_cam.near = 0.45
+	_cam.far = 240.0
 	if env != null:
 		_cam.environment = env
 	_vp.add_child(_cam)
@@ -48,11 +56,19 @@ func setup(plane_y: float, water_mats: Array[ShaderMaterial], water_meshes: Arra
 	_push_texture_to_materials()
 
 
+func set_paused(paused: bool) -> void:
+	_force_paused = paused
+	if paused and _vp != null:
+		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_push_texture_to_materials()
+
+
 func _push_texture_to_materials() -> void:
 	var tex: Texture2D = _vp.get_texture() if _vp != null else null
+	var active: bool = (_enabled and _water_nearby and not _force_paused and tex != null)
 	for sm: ShaderMaterial in _water_mats:
 		if sm != null:
-			if tex != null and _enabled:
+			if active:
 				sm.set_shader_parameter("planar_reflection_tex", tex)
 				sm.set_shader_parameter("planar_reflection_strength", _strength)
 			else:
@@ -61,13 +77,14 @@ func _push_texture_to_materials() -> void:
 
 func set_quality(enabled: bool, resolution: int, strength: float, frame_skip: int) -> void:
 	_enabled = enabled
-	_resolution = maxi(128, resolution)
+	_resolution = clampi(resolution, 128, 384)
 	_strength = clampf(strength, 0.0, 1.0)
-	_frame_skip = maxi(1, frame_skip)
+	_frame_skip = maxi(2, frame_skip)
 	if _vp != null:
-		var w: int = int(roundf(float(_resolution) * 1.7778))
+		var w: int = int(roundf(float(_resolution) * 1.6))
 		_vp.size = Vector2i(w, _resolution)
-		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _enabled else SubViewport.UPDATE_DISABLED
+		if not _enabled or _force_paused or not _water_nearby:
+			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_push_texture_to_materials()
 
 
@@ -76,8 +93,18 @@ func set_environment(env: Environment) -> void:
 		_cam.environment = env
 
 
+func _is_near_pond(pos: Vector3) -> bool:
+	var p2: Vector2 = Vector2(pos.x, pos.z)
+	for r: Rect2 in _pond_rects:
+		if r.grow(88.0).has_point(p2):
+			return true
+	return false
+
+
 func _process(_delta: float) -> void:
-	if not _enabled or _vp == null or _cam == null:
+	if not _enabled or _force_paused or _vp == null or _cam == null:
+		if _vp != null and _vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	var main_vp: Viewport = get_viewport()
 	if main_vp == null:
@@ -86,20 +113,31 @@ func _process(_delta: float) -> void:
 	if main_cam == null or main_cam == _cam:
 		return
 
-	_frame_counter += 1
-	if (_frame_counter % _frame_skip) != 0:
+	var src_pos: Vector3 = main_cam.global_position
+	var near_now: bool = _is_near_pond(src_pos)
+	if near_now != _water_nearby:
+		_water_nearby = near_now
+		_push_texture_to_materials()
+		if not _water_nearby:
+			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			return
+
+	if not _water_nearby:
 		return
 
-	# Match FOV & mirror position + forward direction strictly across horizontal water plane y = _plane_y
+	_frame_counter += 1
+	if (_frame_counter % _frame_skip) != 0:
+		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+
+	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_cam.fov = main_cam.fov
-	var src_pos: Vector3 = main_cam.global_position
 	var src_fwd: Vector3 = -main_cam.global_transform.basis.z
 	var mirror_pos: Vector3 = Vector3(src_pos.x, 2.0 * _plane_y - src_pos.y, src_pos.z)
 	var mirror_fwd: Vector3 = Vector3(src_fwd.x, -src_fwd.y, src_fwd.z).normalized()
 	if absf(mirror_fwd.y) > 0.995:
 		mirror_fwd = Vector3(0.0, mirror_fwd.y, -0.1).normalized()
 
-	# Keep camera upright so SCREEN_UV.y flip maps cleanly 1:1 with main viewport
 	var target: Vector3 = mirror_pos + mirror_fwd * 25.0
 	_cam.global_position = mirror_pos
 	_cam.look_at(target, Vector3.UP)

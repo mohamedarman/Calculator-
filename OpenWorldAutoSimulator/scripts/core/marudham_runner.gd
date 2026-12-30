@@ -39,6 +39,12 @@ var _menu_angle: float = 0.35
 var _menu_active: bool = true
 var _game_started: bool = false
 var _radar_accum: float = 0.0
+var _interiors: InteriorManager = null
+var _shop_layer: CanvasLayer = null
+var _shop_ui: ShopUI = null
+var _enterable_spots: Array[Dictionary] = []
+var _nearby_spot: Dictionary = {}
+var _context_mode: String = "" # "", "enter_spot", "exit_interior", "open_shop"
 
 
 func _ready() -> void:
@@ -139,6 +145,60 @@ func _ready() -> void:
 
 	traffic_manager.call("bind_focus_target", Callable(self, "_get_focus_position"))
 	overview_cam.look_at(Vector3(0.0, 0.0, -35.0), Vector3.UP)
+
+	# Zero-lag furnished interiors for ALL houses & shops
+	if world.has_method("get_enterable_spots"):
+		_enterable_spots = world.call("get_enterable_spots") as Array[Dictionary]
+	_interiors = InteriorManager.new()
+	_interiors.name = "InteriorManager"
+	add_child(_interiors)
+	_interiors.setup(_gfx, sun)
+
+	# Shop & Bag UI overlay
+	_shop_layer = CanvasLayer.new()
+	_shop_layer.name = "ShopLayer"
+	_shop_layer.layer = 18
+	add_child(_shop_layer)
+	_shop_ui = ShopUI.new()
+	_shop_ui.name = "ShopUI"
+	_shop_layer.add_child(_shop_ui)
+	_shop_ui.setup(_round, player, _weapons, Callable(self, "_repair_all_vehicles"), Callable(self, "_save_inventory"))
+	_shop_ui.closed.connect(_on_shop_closed)
+	_shop_ui.action_feedback.connect(func(msg: String, col: Color) -> void:
+		if hud.has_method("_show_toast"):
+			hud.call("_show_toast", msg, col)
+		if hud.has_method("update_bag_count"):
+			hud.call("update_bag_count", _shop_ui.get_bag_count())
+	)
+
+	# Load persistent save (money, bag, unlocked weapons, health)
+	var saved: Dictionary = InventorySave.load_state()
+	if not saved.is_empty():
+		if saved.has("money") and _round != null:
+			_round.restore_money(int(saved["money"]))
+		if saved.has("bag") and (saved["bag"] is Dictionary):
+			_shop_ui.set_bag((saved["bag"] as Dictionary).duplicate())
+		if saved.has("unlocked_weapons") and (saved["unlocked_weapons"] is Array) and _weapons != null:
+			_weapons.restore_unlocked(saved["unlocked_weapons"] as Array)
+		if saved.has("health") and player.has_method("restore_health"):
+			player.call("restore_health", float(saved["health"]))
+
+	if player.has_signal("health_changed"):
+		player.connect("health_changed", func(cur: float, mx: float) -> void:
+			if hud.has_method("update_player_health"):
+				hud.call("update_player_health", cur, mx)
+		)
+	if hud.has_method("update_player_health"):
+		hud.call("update_player_health", float(player.get("health")), float(player.get("max_health")))
+	if hud.has_method("update_bag_count"):
+		hud.call("update_bag_count", _shop_ui.get_bag_count())
+	if hud.has_signal("context_action_requested"):
+		hud.connect("context_action_requested", _on_context_action)
+	if hud.has_signal("bag_requested"):
+		hud.connect("bag_requested", _open_bag)
+	if _round != null:
+		_round.money_changed.connect(func(_amt: int) -> void: _save_inventory())
+
 	_open_main_menu(false)
 
 
@@ -260,10 +320,106 @@ func get_settings() -> GameSettings:
 	return _settings
 
 
+func get_interior_manager() -> InteriorManager:
+	return _interiors
+
+
+func get_shop_ui() -> ShopUI:
+	return _shop_ui
+
+
+func _save_inventory() -> void:
+	if _round == null or _shop_ui == null:
+		return
+	var w_ids: Array[String] = _weapons.get_unlocked_ids() if _weapons != null else []
+	InventorySave.save_state(_round.money, _shop_ui.get_bag(), w_ids, float(player.get("health")))
+
+
+func _repair_all_vehicles() -> void:
+	for v: CharacterBody3D in _vehicles:
+		if v != null and is_instance_valid(v):
+			if v.has_method("repair"):
+				v.call("repair")
+
+
+func _open_bag() -> void:
+	if _menu_active or _shop_ui == null or bool(hud.call("is_map_open")):
+		return
+	_shop_ui.open_bag()
+	player.call("set_controls_enabled", false)
+	if _weapons != null:
+		_weapons.set_paused(true)
+	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.has_method("set_paused"):
+		_active_vehicle.call("set_paused", true)
+	if hud.has_method("set_shop_open"):
+		hud.call("set_shop_open", true)
+
+
+func _open_shop(kind: String, shop_title: String = "") -> void:
+	if _shop_ui == null:
+		return
+	_shop_ui.open_shop(kind, shop_title)
+	player.call("set_controls_enabled", false)
+	if _weapons != null:
+		_weapons.set_paused(true)
+	if hud.has_method("set_shop_open"):
+		hud.call("set_shop_open", true)
+
+
+func _on_shop_closed() -> void:
+	if hud.has_method("set_shop_open"):
+		hud.call("set_shop_open", false)
+	if _menu_active or bool(hud.call("is_map_open")):
+		return
+	if _active_vehicle != null and is_instance_valid(_active_vehicle):
+		if _active_vehicle.has_method("set_paused"):
+			_active_vehicle.call("set_paused", false)
+	else:
+		player.call("set_controls_enabled", true)
+		if _weapons != null:
+			_weapons.set_paused(false)
+
+
+func _on_context_action() -> void:
+	if _menu_active or _active_vehicle != null:
+		return
+	if _shop_ui != null and _shop_ui.is_open():
+		return
+	if _interiors != null and _interiors.is_inside():
+		if _context_mode == "exit_interior":
+			_interiors.exit_interior(player, _cam_rig)
+		elif _context_mode == "open_shop":
+			var act: Dictionary = _interiors.get_active_spot()
+			_open_shop(str(act.get("kind", "food_shop")), str(act.get("name", "")))
+		return
+	if _context_mode == "enter_spot" and not _nearby_spot.is_empty() and _interiors != null:
+		_interiors.enter_spot(_nearby_spot, player, _cam_rig)
+
+
+func _context_label_for(kind: String) -> String:
+	match kind:
+		"gun_shop": return "ENTER GUN SHOP"
+		"food_shop": return "ENTER FOOD SHOP"
+		"general_shop": return "ENTER STORE"
+		_: return "ENTER HOUSE"
+
+
+func _counter_label_for(kind: String) -> String:
+	match kind:
+		"gun_shop": return "BUY WEAPONS & AMMO"
+		"food_shop": return "BUY & EAT FOOD"
+		"general_shop": return "BROWSE STORE"
+		_: return "OPEN SHOP"
+
+
 func restart_round() -> void:
 	_game_started = true
 	if _menu_active:
 		_close_main_menu(false)
+	if _interiors != null and _interiors.is_inside():
+		_interiors.exit_interior(player, _cam_rig)
+	if _shop_ui != null and _shop_ui.is_open():
+		_shop_ui.close()
 	if _active_vehicle != null and is_instance_valid(_active_vehicle):
 		_on_exit_vehicle()
 	_teleport_player(world.call("get_spawn_position") as Vector3, float(world.call("get_spawn_yaw_deg")))
@@ -297,10 +453,35 @@ func _process(delta: float) -> void:
 				tr_pts.append(ag["pos"] as Vector3)
 		hud.call("update_radar_overlay", has_tgt, tgt_pos, tr_pts)
 
-	if _active_vehicle != null or bool(hud.call("is_map_open")):
+	if _active_vehicle != null or bool(hud.call("is_map_open")) or (_shop_ui != null and _shop_ui.is_open()):
 		_nearby_traffic_node = null
 		_nearby_traffic_info = {}
+		_nearby_spot = {}
+		_context_mode = ""
 		hud.call("set_nearby_vehicle", null)
+		if hud.has_method("set_context_action"):
+			hud.call("set_context_action", false)
+		return
+
+	# Check interior exit/counter prompts when inside any house or shop
+	if _interiors != null and _interiors.is_inside():
+		_nearby_traffic_node = null
+		_nearby_traffic_info = {}
+		_nearby_spot = {}
+		hud.call("set_nearby_vehicle", null)
+		if _interiors.is_near_exit(player.global_position):
+			_context_mode = "exit_interior"
+			if hud.has_method("set_context_action"):
+				hud.call("set_context_action", true, "EXIT DOOR")
+		elif _interiors.is_near_counter(player.global_position):
+			_context_mode = "open_shop"
+			var ak: String = str(_interiors.get_active_spot().get("kind", "food_shop"))
+			if hud.has_method("set_context_action"):
+				hud.call("set_context_action", true, _counter_label_for(ak))
+		else:
+			_context_mode = ""
+			if hud.has_method("set_context_action"):
+				hud.call("set_context_action", false)
 		return
 
 	var best: Node3D = null
@@ -333,18 +514,51 @@ func _process(delta: float) -> void:
 
 	hud.call("set_nearby_vehicle", best, best_kind)
 
+	# Check proximity to ALL ~200+ enterable houses, shops, and civic landmarks
+	var ppos: Vector3 = player.global_position
+	var closest_spot: Dictionary = {}
+	var closest_d: float = 5.4
+	for sp: Dictionary in _enterable_spots:
+		var dp: Vector3 = sp["door_pos"] as Vector3
+		var d2: float = Vector2(ppos.x - dp.x, ppos.z - dp.z).length()
+		if d2 < closest_d:
+			closest_d = d2
+			closest_spot = sp
+	_nearby_spot = closest_spot
+	if not closest_spot.is_empty():
+		_context_mode = "enter_spot"
+		if hud.has_method("set_context_action"):
+			hud.call("set_context_action", true, _context_label_for(str(closest_spot.get("kind", "house"))))
+	else:
+		_context_mode = ""
+		if hud.has_method("set_context_action"):
+			hud.call("set_context_action", false)
+
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if not ke.pressed or ke.echo:
 			return
+		if ke.keycode == KEY_B:
+			if _shop_ui != null and _shop_ui.is_open():
+				_shop_ui.close()
+			else:
+				_open_bag()
+			return
+		if ke.keycode == KEY_ESCAPE and _shop_ui != null and _shop_ui.is_open():
+			_shop_ui.close()
+			return
 		if ke.is_action_pressed("camera_toggle") and _active_vehicle != null and is_instance_valid(_active_vehicle):
 			if _active_vehicle.has_method("toggle_camera_mode"):
 				_active_vehicle.call("toggle_camera_mode")
-		elif ke.is_action_pressed("interact"):
-			if _active_vehicle != null:
+		elif ke.is_action_pressed("interact") or ke.keycode == KEY_E:
+			if _shop_ui != null and _shop_ui.is_open():
+				_shop_ui.close()
+			elif _active_vehicle != null:
 				_on_exit_vehicle()
+			elif _context_mode != "":
+				_on_context_action()
 			elif _nearby_traffic_node != null and is_instance_valid(_nearby_traffic_node):
 				_on_enter_requested(_nearby_traffic_node)
 			else:
@@ -466,6 +680,10 @@ func _on_map_mode_changed(is_open: bool) -> void:
 
 
 func _teleport_player(pos: Vector3, yaw_deg: float) -> void:
+	if _interiors != null and _interiors.is_inside():
+		_interiors.exit_interior(player, _cam_rig)
+	if _shop_ui != null and _shop_ui.is_open():
+		_shop_ui.close()
 	if _active_vehicle != null and is_instance_valid(_active_vehicle):
 		_active_vehicle.global_position = Vector3(pos.x, maxf(pos.y, 0.08), pos.z)
 		_active_vehicle.rotation.y = deg_to_rad(yaw_deg)

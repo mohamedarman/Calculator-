@@ -10,6 +10,8 @@ signal exit_vehicle_requested()
 signal garage_requested()
 signal settings_requested()
 signal main_menu_requested()
+signal context_action_requested()
+signal bag_requested()
 
 @export var joystick_radius: float = 68.0
 @export var joystick_deadzone: float = 0.14
@@ -151,6 +153,13 @@ var _toast_timer: float = 0.0
 var _hit_flash_timer: float = 0.0
 var _fire_finger_id: int = -1
 var _hb_finger_id: int = -1
+var _shop_open: bool = false
+var _context_visible: bool = false
+var _btn_context: Button = null
+var _btn_bag: Button = null
+var _hp_pill: PanelContainer = null
+var _hp_bar: ProgressBar = null
+var _hp_label: Label = null
 
 
 func apply_settings(s: GameSettings) -> void:
@@ -691,6 +700,97 @@ func _build_pro_hud_widgets() -> void:
 	_toast_label.visible = false
 	root_control.add_child(_toast_label)
 
+	# 10. Player Health Pill (top-left, right beneath ObjectivePill)
+	_hp_pill = PanelContainer.new()
+	_hp_pill.name = "PlayerHpPill"
+	_hp_pill.add_theme_stylebox_override("panel", UITheme.make_pill(UITheme.BG_OBSIDIAN, Color(UITheme.GREEN.r, UITheme.GREEN.g, UITheme.GREEN.b, 0.56), 999, 1, 12.0, 5.0))
+	_hp_pill.position = Vector2(20.0, 54.0)
+	_hp_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hp_hb: HBoxContainer = HBoxContainer.new()
+	hp_hb.add_theme_constant_override("separation", 8)
+	_hp_pill.add_child(hp_hb)
+	_hp_label = Label.new()
+	_hp_label.text = "HP 78"
+	_hp_label.add_theme_font_size_override("font_size", 11)
+	_hp_label.add_theme_color_override("font_color", Color(0.56, 0.96, 0.68, 1.0))
+	hp_hb.add_child(_hp_label)
+	_hp_bar = ProgressBar.new()
+	_hp_bar.min_value = 0.0
+	_hp_bar.max_value = 100.0
+	_hp_bar.value = 78.0
+	_hp_bar.show_percentage = false
+	_hp_bar.custom_minimum_size = Vector2(88, 8)
+	_hp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var h_bg: StyleBoxFlat = StyleBoxFlat.new(); h_bg.bg_color = Color(0.08, 0.12, 0.14, 0.95); h_bg.set_corner_radius_all(5)
+	var h_fg: StyleBoxFlat = StyleBoxFlat.new(); h_fg.bg_color = UITheme.GREEN; h_fg.set_corner_radius_all(5)
+	_hp_bar.add_theme_stylebox_override("background", h_bg)
+	_hp_bar.add_theme_stylebox_override("fill", h_fg)
+	hp_hb.add_child(_hp_bar)
+	root_control.add_child(_hp_pill)
+
+	# 11. Compact BAG button beside weapon selector pill
+	_btn_bag = Button.new()
+	_btn_bag.name = "BtnBag"
+	_btn_bag.text = "BAG"
+	_btn_bag.focus_mode = Control.FOCUS_NONE
+	_btn_bag.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_btn_bag.offset_left = -478.0
+	_btn_bag.offset_top = 60.0
+	_btn_bag.offset_right = -404.0
+	_btn_bag.offset_bottom = 92.0
+	_btn_bag.add_theme_font_size_override("font_size", 11)
+	_btn_bag.add_theme_stylebox_override("normal", UITheme.make_pill(UITheme.BG_OBSIDIAN, Color(UITheme.GOLD.r, UITheme.GOLD.g, UITheme.GOLD.b, 0.68), 999, 1, 10.0, 4.0))
+	_btn_bag.add_theme_color_override("font_color", UITheme.GOLD)
+	_btn_bag.pressed.connect(func() -> void: bag_requested.emit())
+	root_control.add_child(_btn_bag)
+
+	# 12. BIG contextual action button (ENTER HOUSE / OPEN GUN SHOP / BUY FOOD / EXIT DOOR)
+	_btn_context = Button.new()
+	_btn_context.name = "BtnContextAction"
+	_btn_context.text = "ENTER"
+	_btn_context.focus_mode = Control.FOCUS_NONE
+	_btn_context.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_btn_context.offset_left = -128.0
+	_btn_context.offset_right = 128.0
+	_btn_context.offset_top = -142.0
+	_btn_context.offset_bottom = -88.0
+	UITheme.style_primary_button(_btn_context, 16, 14)
+	_btn_context.visible = false
+	_btn_context.pressed.connect(func() -> void: context_action_requested.emit())
+	root_control.add_child(_btn_context)
+
+
+func set_shop_open(open: bool) -> void:
+	_shop_open = open
+	if open:
+		_clear_all_touch_states()
+	_apply_mode_ui()
+
+
+func set_context_action(show_btn: bool, label_text: String = "") -> void:
+	_context_visible = show_btn
+	if _btn_context != null:
+		if label_text != "":
+			_btn_context.text = label_text
+		_btn_context.visible = show_btn and (not _map_open) and (not _menu_open) and (not _shop_open) and (_active_vehicle == null)
+
+
+func update_player_health(hp: float, max_hp: float) -> void:
+	if _hp_bar != null:
+		_hp_bar.max_value = max_hp
+		_hp_bar.value = hp
+	if _hp_label != null:
+		_hp_label.text = "HP %d" % int(round(hp))
+	if _hp_pill != null:
+		var frac: float = hp / maxf(1.0, max_hp)
+		var border_col: Color = UITheme.GREEN if frac > 0.55 else (UITheme.GOLD if frac > 0.28 else Color(0.92, 0.30, 0.26, 1.0))
+		_hp_pill.add_theme_stylebox_override("panel", UITheme.make_pill(UITheme.BG_OBSIDIAN, Color(border_col.r, border_col.g, border_col.b, 0.62), 999, 1, 12.0, 5.0))
+
+
+func update_bag_count(cnt: int) -> void:
+	if _btn_bag != null:
+		_btn_bag.text = ("BAG (%d)" % cnt) if cnt > 0 else "BAG"
+
 
 func _build_landmark_buttons() -> void:
 	for lm: Dictionary in MarudhamMapData.LANDMARKS:
@@ -795,17 +895,23 @@ func _clear_all_touch_states() -> void:
 
 func _apply_mode_ui() -> void:
 	var driving: bool = _active_vehicle != null
-	var play_vis: bool = (not _map_open) and (not _menu_open)
+	var play_vis: bool = (not _map_open) and (not _menu_open) and (not _shop_open)
 	if top_left_bar != null:
 		top_left_bar.visible = false
 	if _nav_bg != null:
 		_nav_bg.visible = play_vis and _hud_full
+	if _hp_pill != null:
+		_hp_pill.visible = play_vis and _hud_full
 	if _fps_pill != null:
 		_fps_pill.visible = play_vis and _show_fps
 	if _money_panel != null:
 		_money_panel.visible = play_vis and _hud_full
+	if _btn_bag != null:
+		_btn_bag.visible = play_vis and _hud_full
+	if _btn_context != null:
+		_btn_context.visible = play_vis and (not driving) and _context_visible
 	if top_right_panel != null:
-		top_right_panel.visible = (not _menu_open) and (_map_open or _hud_full)
+		top_right_panel.visible = (not _menu_open) and (not _shop_open) and (_map_open or _hud_full)
 	if _btn_pause != null:
 		_btn_pause.visible = play_vis
 	joystick_base.visible = play_vis and not driving
@@ -938,7 +1044,7 @@ func _push_drive_inputs() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _map_open or _menu_open:
+	if _map_open or _menu_open or _shop_open:
 		return
 	if event is InputEventScreenTouch:
 		_handle_screen_touch(event as InputEventScreenTouch)
@@ -960,7 +1066,7 @@ func _hit_control(ctrl: Control, canvas_pos: Vector2, pad: float = 14.0) -> bool
 
 
 func _is_blocked_by_hud(pos: Vector2) -> bool:
-	if _menu_open:
+	if _menu_open or _shop_open:
 		return true
 	if _pause_overlay != null and _pause_overlay.visible:
 		return true
@@ -968,9 +1074,11 @@ func _is_blocked_by_hud(pos: Vector2) -> bool:
 		return true
 	if _hit_control(_btn_pause, pos, 8.0) or _hit_control(_money_panel, pos, 6.0) or _hit_control(_btn_cam_mode, pos, 6.0):
 		return true
-	if _hit_control(_nav_bg, pos, 6.0) or _hit_control(_fps_pill, pos, 6.0) or _hit_control(btn_map, pos, 8.0):
+	if _hit_control(_nav_bg, pos, 6.0) or _hit_control(_hp_pill, pos, 6.0) or _hit_control(_fps_pill, pos, 6.0) or _hit_control(btn_map, pos, 8.0):
 		return true
 	if _hit_control(btn_enter_vehicle, pos, 10.0) or _hit_control(btn_exit_vehicle, pos, 10.0):
+		return true
+	if _hit_control(_btn_context, pos, 12.0) or _hit_control(_btn_bag, pos, 8.0):
 		return true
 	if _hit_control(_btn_weapon, pos, 8.0) or _hit_control(_btn_fire, pos, 12.0) or _hit_control(_btn_aim, pos, 10.0) or _hit_control(_btn_reload, pos, 10.0) or _hit_control(_btn_handbrake, pos, 12.0):
 		return true
@@ -980,7 +1088,7 @@ func _is_blocked_by_hud(pos: Vector2) -> bool:
 
 
 func is_hud_blocking_point(screen_pos: Vector2) -> bool:
-	if _map_open:
+	if _map_open or _shop_open:
 		return true
 	return _is_blocked_by_hud(_to_canvas(screen_pos))
 

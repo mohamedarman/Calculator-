@@ -71,6 +71,24 @@ func enter_free_roam() -> void:
 		_beacon.visible = false
 
 
+func spend_money(amount: int) -> bool:
+	if amount < 0 or money < amount:
+		return false
+	money -= amount
+	money_changed.emit(money)
+	return true
+
+
+func add_money(amount: int) -> void:
+	money = maxi(0, money + amount)
+	money_changed.emit(money)
+
+
+func restore_money(amount: int) -> void:
+	money = maxi(0, amount)
+	money_changed.emit(money)
+
+
 func get_active_target_pos() -> Vector3:
 	if mode == Mode.ACTIVE and current_index < CHECKPOINTS.size():
 		return CHECKPOINTS[current_index]["pos"] as Vector3

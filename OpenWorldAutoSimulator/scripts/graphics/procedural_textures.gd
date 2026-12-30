@@ -4,7 +4,7 @@ extends RefCounted
 ## colour-grading LUTs at runtime using FastNoiseLite — zero external files needed.
 
 
-static func make_asphalt_set(size: int = 256) -> Dictionary:
+static func make_asphalt_set(size: int = 512) -> Dictionary:
 	var n_fine: FastNoiseLite = FastNoiseLite.new()
 	n_fine.seed = 4101
 	n_fine.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -45,7 +45,7 @@ static func make_asphalt_set(size: int = 256) -> Dictionary:
 
 	img_a.generate_mipmaps()
 	img_r.generate_mipmaps()
-	var img_n: Image = _height_to_normal(h_arr, size, 2.2)
+	var img_n: Image = _height_to_normal(h_arr, size, 2.4)
 	img_n.generate_mipmaps()
 	return {
 		"albedo": ImageTexture.create_from_image(img_a),
@@ -54,7 +54,7 @@ static func make_asphalt_set(size: int = 256) -> Dictionary:
 	}
 
 
-static func make_rock_set(size: int = 128) -> Dictionary:
+static func make_rock_set(size: int = 256) -> Dictionary:
 	var n1: FastNoiseLite = FastNoiseLite.new()
 	n1.seed = 7711
 	n1.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH

@@ -16,6 +16,8 @@ var show_fps: bool = false          # Dev FPS hidden during normal gameplay
 
 func load_settings() -> void:
 	if not FileAccess.file_exists(SAVE_PATH):
+		if OS.has_feature("web"):
+			graphics_quality = 1
 		return
 	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
 	if f == null:

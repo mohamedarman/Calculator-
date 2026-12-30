@@ -1,0 +1,167 @@
+name: MARUDHAM Latest Android APK (v1.4.0)
+
+on:
+  push:
+    branches: [feat/marudham-apk-v1.4]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_RELEASE_TAG: "4.8-stable"
+  GODOT_TEMPLATE_DIR: "4.8.stable"
+  ANDROID_BUILD_TOOLS_VERSION: "36.1.0"
+  PROJECT_DIR: "OpenWorldAutoSimulator"
+  APK_NAME: "oas_marudham_v1.4.0.apk"
+
+jobs:
+  build-latest-apk:
+    name: Build MARUDHAM v1.4.0 ARM64 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Godot 4.8 editor and Android export templates
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot-cache
+          key: godot-${{ env.GODOT_RELEASE_TAG }}-linux-android-v1
+
+      - name: Install Godot 4.8 and Android export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          CACHE_DIR="${{ runner.temp }}/godot-cache"
+          mkdir -p "$CACHE_DIR" "$HOME/.local/bin" "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+
+          if [ ! -f "$CACHE_DIR/godot4" ]; then
+            curl -fSL -o "$CACHE_DIR/godot.zip" \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_linux.x86_64.zip"
+            unzip -o "$CACHE_DIR/godot.zip" -d "$CACHE_DIR"
+            mv "$CACHE_DIR/Godot_v${GODOT_RELEASE_TAG}_linux.x86_64" "$CACHE_DIR/godot4"
+            chmod +x "$CACHE_DIR/godot4"
+            rm -f "$CACHE_DIR/godot.zip"
+          fi
+
+          if [ ! -f "$CACHE_DIR/templates/android_debug.apk" ]; then
+            curl -fSL -o "$CACHE_DIR/templates.tpz" \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_export_templates.tpz"
+            mkdir -p "$CACHE_DIR/templates"
+            unzip -o -j "$CACHE_DIR/templates.tpz" 'templates/android*' 'templates/version.txt' -d "$CACHE_DIR/templates"
+            rm -f "$CACHE_DIR/templates.tpz"
+          fi
+
+          cp "$CACHE_DIR/godot4" "$HOME/.local/bin/godot4"
+          cp "$CACHE_DIR/templates/"* "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Ensure Android SDK Build-Tools ${{ env.ANDROID_BUILD_TOOLS_VERSION }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          echo "SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -d "$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS_VERSION}" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "build-tools;${ANDROID_BUILD_TOOLS_VERSION}" "platform-tools"
+          fi
+
+      - name: Generate debug keystore for CI signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/share/godot/keystores"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.local/share/godot/keystores/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Initialize Godot project and configure Android settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot4 --headless --path "$PROJECT_DIR" --import --quit-after 2
+          python3 - << 'PY'
+          import os, pathlib, re
+          cfg_path = pathlib.Path.home() / ".config" / "godot" / "editor_settings-4.8.tres"
+          text = cfg_path.read_text(encoding="utf-8")
+          settings = {
+              "export/android/android_sdk_path": os.environ["SDK_ROOT"],
+              "export/android/java_sdk_path": os.environ["JAVA_HOME"],
+              "export/android/debug_keystore": str(pathlib.Path.home() / ".local/share/godot/keystores/debug.keystore"),
+              "export/android/debug_keystore_pass": "android",
+          }
+          for key, value in settings.items():
+              line = f'{key} = "{value}"'
+              pattern = re.compile(rf'^{re.escape(key)}\s*=.*$', re.MULTILINE)
+              text = pattern.sub(line, text) if pattern.search(text) else text.rstrip() + "\n" + line + "\n"
+          cfg_path.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Run automated road connectivity check
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot4 --headless --path "$PROJECT_DIR" --script res://scripts/world/road_connectivity_check.gd
+
+      - name: Export MARUDHAM v1.4.0 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p builds
+          godot4 --headless --path "$PROJECT_DIR" --export-debug "Android" "$PWD/builds/$APK_NAME"
+          ls -lh "builds/$APK_NAME"
+          BT="$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS_VERSION}"
+          "$BT/apksigner" verify --verbose "builds/$APK_NAME" | head -n 6
+          "$BT/aapt2" dump badging "builds/$APK_NAME" | grep -E '^(package:|application-label:|native-code:|targetSdkVersion:)'
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oas-marudham-v1.4.0-apk
+          path: builds/${{ env.APK_NAME }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish public GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v1.4.0-shops"
+          NOTES="$(printf '%s\n' \
+            'Latest **MARUDHAM** Android ARM64 APK — Performance Boost, Enterable Houses, Open Shops & Gun Shop!' \
+            '' \
+            '- **Performance & Pixel Sharpness Overhaul:** Eliminated hidden every-frame `hint_screen_texture` blur copy when Motion Blur is OFF, gated planar water reflections to pond proximity + paused indoors, disabled shadow casting on 240 shrubs, tightened LOD0 switch (`160 m`) and directional shadow distance for crisper near-player shadows, upgraded anisotropic filtering to level 4 and procedural asphalt/rock maps to `512px`/`256px` (4× pixels), disabled MSAA on WebGL2 & defaulted WebGL2 to Medium, and throttled minimap/speedometer redraws.' \
+            '- **All 215 Houses, Shops & Landmarks Enterable:** Zero-lag furnished 3D interiors (`house`, `food_shop`, `general_shop`, `gun_shop`) with spinning fans, furniture, shopkeepers, and clean doorstep exit.' \
+            '- **Food Shops & Eating:** Visit **Annapoorna Mess & Chai** or any town tea shop — buy South Indian food (*Filter Coffee, Samosa Plate, Idli Sambar, Masala Dosa, Biryani*), eat immediately to restore HP, or save in your **BAG**.' \
+            '- **General Store (Kaveri Mart):** Buy drinks, First Aid Kits, and Vehicle Repair Kits.' \
+            '- **Gun Shop (Marudham Armory near Bus Stand):** Buy **Arc Repeater**, **Sonic Shotgun** (6-pellet spread), **Plasma Carbine**, and ammo packs with real cash. Saved automatically to `user://marudham_save.json`.' \
+            '' \
+            'Package: `com.oas.marudham.shops` (`1.4.0-shops`, `arm64-v8a`, target SDK 36).')"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "builds/$APK_NAME" --clobber
+          else
+            gh release create "$TAG" "builds/$APK_NAME" \
+              --target "$GITHUB_SHA" \
+              --title "MARUDHAM — v1.4.0 Performance, Houses & Shops (Android APK)" \
+              --notes "$NOTES" \
+              --latest
+          fi

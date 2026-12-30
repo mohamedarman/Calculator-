@@ -20,6 +20,16 @@ static func get_sfx(key: String) -> AudioStreamWAV:
 			stream = _synth_sweep(0.11, 980.0, 180.0, 0.48, 0.22)
 		"arc_fire":
 			stream = _synth_sweep(0.085, 1380.0, 320.0, 0.40, 0.28)
+		"shotgun_fire":
+			stream = _synth_sweep(0.19, 360.0, 62.0, 0.60, 0.68)
+		"plasma_fire":
+			stream = _synth_sweep(0.13, 1650.0, 220.0, 0.44, 0.16)
+		"eat":
+			stream = _synth_double_click(0.24, 340.0, 260.0, 0.34)
+		"cash":
+			stream = _synth_double_click(0.22, 880.0, 1320.0, 0.38)
+		"door":
+			stream = _synth_sweep(0.18, 220.0, 95.0, 0.36, 0.18)
 		"reload":
 			stream = _synth_double_click(0.24, 620.0, 880.0, 0.34)
 		"hit_spark":

@@ -91,11 +91,11 @@ func build(roads: Array[Dictionary], building_pts: Array[Vector2] = []) -> void:
 		var b: Basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc * rng.randf_range(0.78, 1.15), sc))
 		shrub_tfs.append(Transform3D(b, Vector3(x, 0.0, z)))
 		shrub_cols.append(s_palette[rng.randi_range(0, s_palette.size() - 1)])
-	_shrub_mm = _spawn_mm_colored("InstancedShrubs", _make_shrub_mesh(), _shrub_mat, shrub_tfs, shrub_cols, true, 175.0)
+	_shrub_mm = _spawn_mm_colored("InstancedShrubs", _make_shrub_mesh(), _shrub_mat, shrub_tfs, shrub_cols, false, 150.0)
 	shrub_count = shrub_tfs.size()
 
-	# 3. Procedural Noise-Displaced Granite Boulders / Rocks
-	var rock_tex: Dictionary = ProceduralTextures.make_rock_set(128)
+	# 3. Procedural Noise-Displaced Granite Boulders / Rocks (crisp 256px PBR!)
+	var rock_tex: Dictionary = ProceduralTextures.make_rock_set(256)
 	var rock_mat: StandardMaterial3D = StandardMaterial3D.new()
 	rock_mat.albedo_texture = rock_tex["albedo"] as Texture2D
 	rock_mat.normal_enabled = true

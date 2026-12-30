@@ -10,12 +10,16 @@ var health_norm: float = 1.0
 
 
 func update_telemetry(kmh: int, rpm: float, gear: String, kind_tag: String = "", hp_norm: float = 1.0) -> void:
+	var new_rpm: float = clampf(rpm, 0.0, 1.0)
+	var new_tag: String = kind_tag.to_upper() if kind_tag != "" else vehicle_tag
+	var new_hp: float = clampf(hp_norm, 0.0, 1.0)
+	if kmh == speed_kmh and absf(new_rpm - rpm_norm) < 0.008 and gear == gear_text and new_tag == vehicle_tag and absf(new_hp - health_norm) < 0.008:
+		return
 	speed_kmh = kmh
-	rpm_norm = clampf(rpm, 0.0, 1.0)
+	rpm_norm = new_rpm
 	gear_text = gear
-	if kind_tag != "":
-		vehicle_tag = kind_tag.to_upper()
-	health_norm = clampf(hp_norm, 0.0, 1.0)
+	vehicle_tag = new_tag
+	health_norm = new_hp
 	queue_redraw()
 
 

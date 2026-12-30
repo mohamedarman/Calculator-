@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+signal health_changed(current: float, max_hp: float)
+
 @export var walk_speed: float = 4.5
 @export var run_speed: float = 8.0
 @export var jump_velocity: float = 5.8
@@ -8,6 +10,8 @@ extends CharacterBody3D
 @export var turn_speed: float = 10.0
 @export var max_step_height: float = 0.25
 @export var step_probe_distance: float = 0.2
+@export var max_health: float = 100.0
+var health: float = 78.0 # Start slightly hungry so eating food immediately shows real HP gain!
 
 @onready var visual: Node3D = $Visual
 @onready var camera_rig: Node3D = $CameraRig
@@ -22,6 +26,7 @@ var _touch_sprint_held: bool = false
 var _jump_queued: bool = false
 var _swimming: bool = false
 var _swim_time: float = 0.0
+var _eat_anim_timer: float = 0.0
 var _ripple_ring: MeshInstance3D = null
 
 
@@ -29,6 +34,33 @@ func _ready() -> void:
 	_gravity = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 	floor_snap_length = 0.25
 	_build_ripple_ring()
+	health_changed.emit(health, max_health)
+
+
+func heal(amount: float) -> void:
+	health = clampf(health + amount, 0.0, max_health)
+	health_changed.emit(health, max_health)
+
+
+func restore_health(val: float) -> void:
+	health = clampf(val, 1.0, max_health)
+	health_changed.emit(health, max_health)
+
+
+func take_damage(amount: float) -> void:
+	health = clampf(health - amount, 1.0, max_health)
+	health_changed.emit(health, max_health)
+
+
+func eat_food(label: String, heal_amt: float) -> void:
+	heal(heal_amt)
+	_eat_anim_timer = 0.65
+	ProceduralAudio.play_one_shot(self, "eat", -4.0, randf_range(0.95, 1.06))
+	if visual != null:
+		var tw: Tween = create_tween()
+		tw.tween_property(visual, "scale", Vector3(1.06, 0.94, 1.06), 0.12)
+		tw.tween_property(visual, "scale", Vector3(0.98, 1.05, 0.98), 0.14)
+		tw.tween_property(visual, "scale", Vector3.ONE, 0.14)
 
 
 func _build_ripple_ring() -> void:

@@ -20,6 +20,9 @@ const BUS_STAND_RECT: Rect2 = Rect2(6.0, -18.0, 26.0, 44.0)
 # Landmark positions (used for fast-travel pills in MAP overview & minimap icons)
 const LANDMARKS: Array[Dictionary] = [
 	{"name": "Bus Stand", "pos": Vector3(6.6, 0.12, -16.0), "yaw": 98.0},
+	{"name": "Gun Shop", "pos": Vector3(8.5, 0.12, -28.0), "yaw": -90.0},
+	{"name": "Food Shop", "pos": Vector3(8.5, 0.12, 32.0), "yaw": -90.0},
+	{"name": "General Store", "pos": Vector3(-8.0, 0.12, 15.0), "yaw": 90.0},
 	{"name": "Temple", "pos": Vector3(-34.0, 0.12, -14.0), "yaw": 90.0},
 	{"name": "Main Pond", "pos": Vector3(8.0, 0.08, 96.0), "yaw": -90.0},
 	{"name": "Vellaiyur NW", "pos": Vector3(-128.0, 0.08, -188.0), "yaw": 90.0},
